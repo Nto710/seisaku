@@ -1,7 +1,7 @@
 #pragma once
 
 #include "FSM.h"
-#include  "CharaBase.h"  
+#include "CharaBase.h"  
 #include "game_UI.h"
 
 
@@ -13,10 +13,10 @@ enum PLAYER_STATE
 	PLAYER_STATE_RUN,			// 走り
 	PLAYER_STATE_JUMPUP,		// ジャンプ上昇
 	PLAYER_STATE_JUMPFALL,		// ジャンプ下降
-	PLAYER_STATE_FORWARDSTEP,	// 前方回避	*
-	PLAYER_STATE_BACKSTEP,		// 後方回避 *
-	PLAYER_STATE_RIGHTSTEP,		// 右方向に回避 *
-	PLAYER_STATE_LEFTSTEP,		// 左方向に回避 *
+	PLAYER_STATE_FORWARDSTEP,	// 前方回避	
+	PLAYER_STATE_BACKSTEP,		// 後方回避 
+	PLAYER_STATE_RIGHTSTEP,		// 右方向に回避 
+	PLAYER_STATE_LEFTSTEP,		// 左方向に回避 
 	PLAYER_STATE_GUARD,			// 剣でガードする(受け時のもいる？)
 	PLAYER_STATE_LOCKON,		// ロックオン
 	PLAYER_STATE_RIGHTATTACK1,	// 右振り:弱攻撃１ 
@@ -25,7 +25,9 @@ enum PLAYER_STATE
 	PLAYER_STATE_HEAVYATTACK1,	// 強攻撃１		　 
 	PLAYER_STATE_HEAVYATTACK2,	// 強攻撃２		   
 	PLAYER_STATE_CHATGEATTACK,	// 突進攻撃：スキル１
-	PLAYER_STATE_WIDEATTACK,	// 広範囲攻撃：スキル２ *範囲拡大
+	PLAYER_STATE_WIDEATTACK,	// 広範囲攻撃：スキル２ 
+	PLAYER_STATE_TAKEDAMAGE,	// 被攻撃
+	PLAYER_STATE_DEAD,			// 死亡時の処理
 
 	PLAYER_STATE_NUM
 };
@@ -51,6 +53,10 @@ public:
 	void OnEnter(GameObject* parent) override;
 	void OnExit(GameObject* parent) override;
 	int Update(GameObject* parent) override;
+private:
+
+	bool m_IsWalking = false;   // 歩き移動中か
+    int m_WalkAnimFrame = 0;  // 歩きアニメーションフレームカウント
 };
 
 //======================================
@@ -62,6 +68,9 @@ public:
 	void OnEnter(GameObject* parent) override;
 	void OnExit(GameObject* parent) override;
 	int Update(GameObject* parent) override;
+private:
+
+	bool IsRuninnng = false;
 };
 
 
@@ -308,19 +317,46 @@ private:
 	bool m_isWideMoving = false;
 };
 
+/*
+//====================================
+//被攻撃状態
+//====================================
+class PSTakeDamage : public IState
+{
+public:
+	void OnEnter(GameObject* parent) override;
+	void OnExit(GameObject* parent) override;
+	int Update(GameObject* parent) override;
 
+private:
+	float m_CurrentAnimCount;
+};
+
+
+//====================================
+//死亡時状態
+//====================================
+class PSDead: public IState
+{
+public:
+	void OnEnter(GameObject* parent) override;
+	void OnExit(GameObject* parent) override;
+	int Update(GameObject* parent) override;
+};
+*/
 //===============================================
 //【共通関数】移動処理をまとめた関数
 //===============================================
-void PUpdateMove(GameObject* parent, float speed, bool requireShift);
+void PUpdateMove(GameObject* parent, float speed, bool requireDash);
 
 
 //=====================================================
 //【共通関数】ロックオン中の移動処理をまとめた関数
 //=====================================================
-bool UpdateMoveLockOn(GameObject* parent, float speed, bool requireShift);
+bool UpdateMoveLockOn(GameObject* parent, float speed, bool requireDash);
 
 //=====================================================
 //【共通関数】回避処理をまとめた関数
 //=====================================================
 int PUpdateAvoid(GameObject* parent, VECTOR inputDir, float speed);
+

@@ -6,6 +6,14 @@
 
 class Field;
 
+enum class PlayerDeathState
+{
+    None,
+    AnimPlaying,
+    FadeOut,
+    Finished
+};
+
 //----------------------------------------------------------------------
 // キャラクターの共通基底クラス
 //----------------------------------------------------------------------
@@ -163,6 +171,8 @@ public:
     // フェードアウト
     void StartFadeOut();
     void UpdateFadeOut();
+    void EndFadeOut();
+    bool IsFadeOut() const { return m_isFading; }
   
 
     ///--- キーの一度押しの判定処理 ---///

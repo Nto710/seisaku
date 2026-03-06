@@ -60,7 +60,7 @@ public:
     //-----------------------------------
     
     // Boxibodyj¨ UnityChan ‚Ö“¯Šú
-    void SyncUnityChanToBox();
+    //void SyncUnityChanToBox();
 
     void Init(void);        // ‰Šú‰»
     void Uninit(void);      // I—¹

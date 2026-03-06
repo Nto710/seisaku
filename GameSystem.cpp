@@ -3,10 +3,13 @@
 #include "DxLib.h"
 #include "Master.h"
 #include "SceneGame.h"
+#include "SceneLoading.h"
 #include "SceneTitle.h"
-#include "SceneResult.h"
+#include "SceneClear.h"
+#include "SceneGameOver.h"
 #include <stdlib.h>
 #include <time.h>
+#include <EffekseerForDXLib.h>
 
 
 //Masterの各インスタンスの初期化
@@ -45,13 +48,22 @@ bool GameSystem::Initialize()
 	ChangeWindowMode(TRUE);		 //ウィンドウモードに変更
 	SetAlwaysRunFlag(TRUE);		 //常に実行状態にする
 	SetWaitVSyncFlag(FALSE);	 //垂直同期を無効にする(描画の遅延防止)
-	SetGraphMode(1280, 720, 32); //ウィンドウサイズを設定
+	SetGraphMode(1920, 1080, 32); //ウィンドウサイズを設定
 
 	//DXライブラリ初期化処理
 	if (DxLib_Init() == -1)
 	{
 		return false;	// エラーが起きたら直ちに終了
 	}
+
+    // Effekseer初期化処理
+	if (Effekseer_Init(8000) == -1)
+	{
+		return false;	// エラーが起きたら直ちに終了
+	}
+
+	Effekseer_Sync3DSetting();
+
 
 	//描画先画面を裏画面(バックバッファ)に設定
 	SetDrawScreen(DX_SCREEN_BACK);
@@ -68,14 +80,21 @@ bool GameSystem::Initialize()
 	//---------------------------------
 	
 	//シーンマネージャーにシーンを追加する
+	//void SceneTransition(void);
 	IScene* titleScene = new SceneTitle();
 	Master::sceneManager->AddScene("TITLE", titleScene);
+
+    IScene* loadingScene = new SceneLoading();
+	Master::sceneManager->AddScene("LOADING", loadingScene);
 
 	IScene* gameScene = new SceneGame();				// ゲーム本編シーンを生成
 	Master::sceneManager->AddScene("GAME", gameScene);	// シーンを登録
 
-	IScene* resultScene = new SceneResult();				   // リザルトシーンを生成
-	Master::sceneManager->AddScene("RESULT", resultScene); // シーンを登録);
+	IScene* gameclearScene = new SceneClear();				   // ゲームクリアシーンを生成
+	Master::sceneManager->AddScene("GAMECLEAR", gameclearScene); // シーンを登録);
+
+	IScene* gameoverScene = new SceneGameOver();				   // ゲームクリアシーンを生成
+	Master::sceneManager->AddScene("GAMEOVER", gameoverScene); // シーンを登録);
 
 	//初期実行シーンをセットする
 	Master::sceneManager->SetScene("TITLE");
@@ -100,6 +119,7 @@ void GameSystem::UnInitialize()
 	SAFE_DELETE(Master::objectManager);
 	SAFE_DELETE(Master::sceneManager);
 
+	Effkseer_End();
 	//DXライブラリ使用の終了処理
 	DxLib_End();
 }
@@ -135,6 +155,9 @@ void GameSystem::GameLoop()
 			Master::sceneManager->Update();      // ロジック更新
 			Master::sceneManager->LateUpdate();  // 後処理（位置補正など）
 			Master::sceneManager->Render();      // 描画
+
+			UpdateEffekseer3D();
+			DrawEffekseer3D();
 
 			// 裏画面の内容を表画面に映す
 			ScreenFlip();

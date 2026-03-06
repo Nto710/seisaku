@@ -34,11 +34,11 @@ void FSM::RegisterState(const int id, IState* state)
 void FSM::Update(GameObject* parent)
 {
 	clsDx();
-	printfDx("現在：%s\n", g_StateNames[currentState].c_str());
+	//printfDx("現在：%s\n", g_StateNames[currentState].c_str());
 
 	int ret = stateMap[currentState]->Update(parent);
 
-	printfDx("次：%s\n", g_StateNames[ret].c_str());
+	//printfDx("次：%s\n", g_StateNames[ret].c_str());
 
 	//状態のトランジション
 	if (currentState != ret)

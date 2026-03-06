@@ -5,6 +5,7 @@
 #include "Master.h"
 #include "DxLib.h"
 #include <cassert>
+#include "SoundManager.h"
 
 // 敵リストの実体定義（ここでメモリを確保する）
 std::vector<Enemy*> g_enemyList;
@@ -44,9 +45,9 @@ Enemy::Enemy()
 
 	/// 当たり判定・索敵関連
 	m_ChaseRange    = 1200.0f;		// 追従範囲
-	m_SearchAngle   = 120.0f;		// 扇形の視野角（度数法）
+	m_SearchAngle   = 180.0f;		// 扇形の視野角（度数法）
 	m_AttackRange   = 300.0f;		// 攻撃範囲
-	m_SearchHpRange = 5000.0f;	    // HPゲージを描画する範囲
+	m_SearchHpRange = 4500.0f;	    // HPゲージを描画する範囲
 	
 	/// 当たり判定・索敵関連
 	//m_idleTimer;
@@ -169,10 +170,9 @@ void Enemy::UpdateWeapon()
 // Enemyの索敵範囲（扇形）
 bool Enemy::SearchPlayer()
 {
-	// Playerがいないなら判定しない。
-	if (!player)
+	// Playerが存在しない or 死亡しているなら索敵不可
+	if (!player || player->PlayerDead || player->IsDead())
 	{
-		printfDx("playerがNULLです\n");
 		return false;
 	}
 
@@ -183,12 +183,12 @@ bool Enemy::SearchPlayer()
 	
 	// プレイヤーまでの距離
 	float dist = VSize(PlayerDir);	// PlayerとEnemyの距離
-	printfDx("dist = %.2f (Range=%.2f)\n", dist, m_ChaseRange);
+	//printfDx("dist = %.2f (Range=%.2f)\n", dist, m_ChaseRange);
 
 	// もし、EnemyがPlayerとm_ChaseRange以上離れていたらfalse
 	if (dist >= m_ChaseRange)
 	{
-		printfDx("→ 距離オーバー\n");
+		//printfDx("→ 距離オーバー\n");
 		return false;
 	}
 
@@ -220,14 +220,12 @@ bool Enemy::SearchPlayer()
 	// acosfで角度を算出（弧度法→度数法へ変換）
 	float angle = acosf(dot) * 180.0f / DX_PI;
 
-	printfDx("angle=%.2f, searchAngle=%.2f\n", angle, m_SearchAngle);
+	//printfDx("angle=%.2f, searchAngle=%.2f\n", angle, m_SearchAngle);
 
 	// 視野角の半分以内なら「見えている」かつChase範囲内なら
 	if (angle <= m_SearchAngle * 0.5f && dist <= m_ChaseRange)
 	{
-		printfDx("→ プレイヤー発見!\n");
-
-		// ここでびっくりを出す
+		//printfDx("→ プレイヤー発見!\n");
 
 		return true;
 	}
@@ -238,8 +236,8 @@ bool Enemy::SearchPlayer()
 // Enemyの攻撃範囲内
 bool Enemy::AttackRange() const
 {
-	// Playerがいないなら判定しない。
-	if (!player)
+	// Playerが存在しない or 死亡しているなら索敵不可
+	if (!player || player->PlayerDead || player->IsDead())
 	{
 		return false;
 	}
@@ -415,8 +413,8 @@ bool Enemy::IsPatrolEnd()
 //　Playerに向かって移動処理
 void Enemy::PlayerChase()
 {
-	// Playerがいないなら判定しない。
-	if (!player)
+	// Playerが存在しない or 死亡しているなら索敵不可
+	if (!player || player->PlayerDead || IsDead())
 	{
 		return;
 	}
@@ -533,8 +531,8 @@ void Enemy::UpdateMove()
 //------------------------------------------------------------------------------------------------------------
 void Enemy::CheckAttackHit()
 {
-	// プレイヤーが存在しているかチェック
-	if (!player)
+	// Playerが存在しない or 死亡しているなら索敵不可
+	if (!player || player->PlayerDead || IsDead())
 	{
 		return;
 	}
@@ -618,6 +616,8 @@ void Enemy::CheckAttackHit()
 
 		// ノックバック開始（info.maxKnockBackで威力を設定）
 		player->StartKnockback(hitDir, enemyinfo.maxKnockBack / 2, 30);
+
+		SoundManager::Instance().PlaySE("Resource/Sound/GameMain/PlayerSE/PGuard_Hit.mp3"); // GuardHitSE 
 	}
 	else
 	{
@@ -696,7 +696,7 @@ void Enemy::UpdateAttack()
 	// animatorが設定されていなかったら
 	if (!animator)
 	{
-		printfDx("！Animator が設定されていません！。\n");
+		//printfDx("！Animator が設定されていません！。\n");
 		return;
 	}
 
@@ -722,7 +722,7 @@ void Enemy::UpdateAttack()
 	// もしAnimationClipがなかったら
 	if (!clip)
 	{
-		printfDx("攻撃アニメなし\n");
+		//printfDx("攻撃アニメなし\n");
 		return;
 	}
 
@@ -731,7 +731,7 @@ void Enemy::UpdateAttack()
 	if (m_attackTimer >= endFrame)
 	{
 		EndAttack();
-		printfDx("→Attack%d 終了\n", m_attackIndex);
+		//printfDx("→Attack%d 終了\n", m_attackIndex);
 	}
 }
 
@@ -1032,6 +1032,13 @@ int Enemy::Update()
 	// 壁判定
 	CheckWall();
 
+	// アニメーション更新
+	m_animator.Update();
+
+	DeadUpdate();
+
+	TakeHitUpdate();
+
 	// モデルの位置と回転を同期
 	DxlibBox* body = PSwordsman.GetModel("body");
 	if (body)
@@ -1046,14 +1053,11 @@ int Enemy::Update()
 	// 剣の更新
 	UpdateWeapon();
 
-	// アニメーション更新
-	m_animator.Update();
-
 	// モデル更新
 	PSwordsman.Update();
 
-	// 攻撃ヒット判定
-	CheckAttackHit();
+	// SE更新
+	UpdateMoveSE();
 
 	return 0;
 }
@@ -1063,12 +1067,12 @@ int Enemy::Update()
 //------------------------------------------------------------------------------------------------------------
 void Enemy::Draw()
 {
-	std::string animName = "Enemy:"; 
+	std::string animName ="Enemy:"; 
 	animName += m_animator.GetCurrentntAnimationClip() + "\n";
-	printfDx(animName.c_str());
+	//printfDx(animName.c_str());
 
 	// 現在のHPを左上に描画
-	printfDx("Enemy HP: %d\n", m_currenthp);
+	//printfDx("Enemy HP: %d\n", m_currenthp);
 
 	// 点滅中なら色変更
 	if (m_isBlink)
@@ -1083,6 +1087,7 @@ void Enemy::Draw()
 	// アルファ値を描画ブレンドに反映
 	SetDrawBlendMode(DX_BLENDMODE_ALPHA, (int)m_alpha);
 
+	UpdateFadeOut();
 
 	// モデルを描画
 	PSwordsman.Draw();
@@ -1101,25 +1106,65 @@ void Enemy::Draw()
 	///--- デバッグ用の描画 ---///
 
 	// Enemyの当たり判定
-	DrawSphere3D(GetPos(), m_hitRadius, 8, GetColor(0, 0, 255), GetColor(0, 0, 255), false);
+	//DrawSphere3D(GetPos(), m_hitRadius, 8, GetColor(0, 0, 255), GetColor(0, 0, 255), false);
 
 	// Enemyの索敵範囲
-	DrawSphere3D(GetPos(), m_ChaseRange, 16, GetColor(0, 255, 0), GetColor(0, 255, 0), FALSE);
+	//DrawSphere3D(GetPos(), m_ChaseRange, 16, GetColor(0, 255, 0), GetColor(0, 255, 0), FALSE);
 
 	// Enemyの攻撃範囲
-	DrawSphere3D(GetPos(), m_AttackRange, 16, GetColor(0, 0, 0), GetColor(0, 0, 0), FALSE);
+	//DrawSphere3D(GetPos(), m_AttackRange, 16, GetColor(0, 0, 0), GetColor(0, 0, 0), FALSE);
 
 	// EnemyのHP描画範囲（headPos を中心に描画）
 	VECTOR headPos = GetPos();
 	headPos.y += 80.0f;
 
 	// EnemyのHP描画範囲
-	DrawSphere3D(headPos, m_SearchHpRange, 16, GetColor(255, 255, 255), GetColor(255, 255, 255), FALSE);
+	//DrawSphere3D(headPos, m_SearchHpRange, 16, GetColor(255, 255, 255), GetColor(255, 255, 255), FALSE);
 
 	// Playerと各Enemyの距離
-	DrawLine3D(player->GetPos(), GetPos(), GetColor(255.0f, 255.0f, 0.0f));
+	//DrawLine3D(player->GetPos(), GetPos(), GetColor(255.0f, 255.0f, 0.0f));
 	
 }
+
+void Enemy::UpdateMoveSE()
+{
+	EMoveSE nextSE = EMoveSE::None;
+
+	if (m_isMoving)
+	{
+		nextSE = m_isRun ? EMoveSE::Run : EMoveSE::Walk;
+	}
+
+	// 状態が同じなら何もしない
+	if (nextSE == m_currentMoveSE)
+	{
+		return;
+	}
+
+	// 一旦すべて止める
+	SoundManager::Instance().StopSE("Resource/Sound/GameMain/EnemySE/EWalk.mp3");
+	SoundManager::Instance().StopSE("Resource/Sound/GameMain/EnemySE/ERun.mp3");
+
+	// 必要なSEだけ鳴らす
+	switch (nextSE)
+	{
+	case EMoveSE::Walk:
+		SoundManager::Instance().PlaySE("Resource/Sound/GameMain/EnemySE/EWalk.mp3");
+		break;
+
+	case EMoveSE::Run:
+		SoundManager::Instance().PlaySE("Resource/Sound/GameMain/EnemySE/ERun.mp3");
+		break;
+
+	case EMoveSE::None:
+	default:
+		break;
+	}
+
+	m_currentMoveSE = nextSE;
+}
+
+
 
 //--------------------------------------------------------------------------------------------
 // 被ダメージ処理
@@ -1157,38 +1202,105 @@ void Enemy::OnHitByPlayer(const VECTOR& hitDir)
 // EnemyがPlayerの剣によって攻撃されたらHPをdamage分減らす。
 void Enemy::TakeDamage(int damage, int invincibleTimer, const VECTOR& hitDir)
 {
+	// すでに死亡していたら何もしないまたは、無敵中なら
+	if (EnemyDead || IsInvincible())
+	{
+		return;
+	}
+
 	// 共通のHP減少
 	CharaBase::TakeDamage(damage, invincibleTimer, hitDir);
 
 	// 視界外攻撃判定
 	OnHitByPlayer(hitDir);
 
-
+	if (m_currenthp > 0)
+	{
+		// 被弾アニメ再生
+		GetAnimator()->SetAnimation("Hit");
+		hitDamage = true;
+	}
+	else
+	{
+		// HP0なら死亡処理
+		isDead();
+	}
 	// 敵専用の追加処理（任意）
 }
 
+
+// 被弾更新（Updateで毎フレーム呼ぶ）
+void Enemy::TakeHitUpdate()
+
+{
+	if (!hitDamage || EnemyDead)
+		return;
+
+	Animator* anim = GetAnimator();
+	int endAnim = anim->GetAnimationClip("Hit")->GetEndFrame();
+	int currentFrame = anim->GetCurrentFrame();
+
+	if (currentFrame >= endAnim)
+	{
+		ClearHitFlag();
+		GetAnimator()->SetAnimation("Idle");
+	}
+}
+
+void Enemy::ClearHitFlag()
+{
+	hitDamage = false;
+}
 
 //--------------------------------------------------------------------------------------------
 // 死亡処理
 //----------------------------------------------------------------------------------------------------------
 void Enemy::isDead()
 {
-	// 共通のHPが０になったらm_comboBroken 
-	CharaBase::isDead();
+	if (EnemyDead)
+	{ 
+		return;
+	}
 
 	EnemyDead = true;
 
-	if (EnemyDead == true)
+	// 死亡アニメ再生
+	GetAnimator()->SetAnimation("Dead");
+
+	SetSpeed(0.0f);
+
+	// Hitフラグクリア
+	ClearHitFlag();
+}
+
+// 死亡更新（Updateで毎フレーム呼ぶ）
+void Enemy::DeadUpdate()
+{
+	if (!EnemyDead)
 	{
-		//ここに倒れたと時のアニメーションエンドフレーム
+		return;
+	}
 
-		// 倒れたと時のアニメーションエンドフレームが過ぎたらフェードアウト
+	Animator* anim = GetAnimator();
+	int endAnim = anim->GetAnimationClip("Dead")->GetEndFrame();
+	int currentFrame = anim->GetCurrentFrame();
 
-	    // フェードアウトを始める
+	// 死亡アニメ終了 → フェード開始
+	if (!m_fadeStarted && currentFrame >= endAnim)
+	{
+		m_fadeStarted = true;
 		StartFadeOut();
+	}
 
-		// Enemyのオブジェクト削除
-		Master::objectManager->RemoveObject(this);
+	// フェード終了 → オブジェクト削除
+	if (m_fadeStarted && !IsFadeOut())
+	{
+        // Enemy削除フラグON(GameSceneで処理)
+		EnemyRemove = true;
+
+		return ;
+
+		// 必要に応じてスコア加算やドロップ処理をここに追加
 	}
 }
 
@@ -1654,6 +1766,123 @@ void Enemy::PlayerAllAnim(void)
 	ecooldown.SetEndFrame(120.0f);
 	ecooldown.SetLoop(true);
 	m_animator.AddAnimationClip("ECoolDown", ecooldown);
+
+	///--- 死亡アニメーション ---///
+	AnimationClip dead;
+	{ // body（前に倒れる）
+		Animation anim;
+		anim.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));         // 通常姿勢
+		anim.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 18, 0.0f, 0.0f)));  // 少し前傾
+		anim.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 6, 0.0f, 0.0f)));  // 前に倒れ始め
+		anim.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 3, 0.0f, 0.0f)));  // 倒れる途中
+		anim.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 2, 0.0f, 0.0f)));  // 完全に倒れる
+		anim.SetTag("body");
+		dead.AddAnimation(anim);
+	}
+	{  // rarm（右腕：体に沿って倒れる）
+		Animation rarm;
+		rarm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 12, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 6, DX_PI / 12, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 4, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 3, 0.0f, 0.0f)));
+		rarm.SetTag("rarm");
+		dead.AddAnimation(rarm);
+	}
+	{ // larm（左腕：剣や武器を持っている場合も倒れる）
+		Animation larm;
+		larm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 10, -DX_PI / 12, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 6, -DX_PI / 10, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 4, -DX_PI / 18, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 3, 0.0f, 0.0f)));
+		larm.SetTag("larm");
+		dead.AddAnimation(larm);
+	}
+	{    // rleg（右脚：倒れる際に少し浮かせる）
+		Animation rleg;
+		rleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(5, VGet(DX_PI / 18, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(10, VGet(DX_PI / 12, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(15, VGet(DX_PI / 8, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(20, VGet(DX_PI / 6, 0.0f, 0.0f)));
+		rleg.SetTag("rleg");
+		dead.AddAnimation(rleg);
+	}
+	{ // lleg（左脚：バランスを取る）
+		Animation lleg;
+		lleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 18, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 12, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 10, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 8, 0.0f, 0.0f)));
+		lleg.SetTag("lleg");
+		dead.AddAnimation(lleg);
+	}
+	// アニメーション設定
+	dead.SetEndFrame(20.0f);
+	dead.SetLoop(false);
+	m_animator.AddAnimationClip("Dead", dead);
+
+	/// 攻撃ヒット　---///
+	AnimationClip hit;
+	{// body（少し後ろにのけぞる）
+		Animation anim;
+		anim.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));           // 通常姿勢
+		anim.AddKeyFrame(KeyFrame(2, VGet(DX_PI / 18, 0.0f, 0.0f)));     // 軽く後ろに傾く
+		anim.AddKeyFrame(KeyFrame(4, VGet(DX_PI / 12, 0.0f, 0.0f)));     // のけぞり最大
+		anim.AddKeyFrame(KeyFrame(6, VGet(DX_PI / 18, 0.0f, 0.0f)));     // 戻り始め
+		anim.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));          // 元の姿勢に復帰
+		anim.SetTag("body");
+		hit.AddAnimation(anim);
+	}
+	{// rarm（右腕：後ろに流れる）
+		Animation rarm;
+		rarm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(2, VGet(-DX_PI / 12, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(4, VGet(-DX_PI / 8, DX_PI / 12, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(6, VGet(-DX_PI / 12, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		rarm.SetTag("rarm");
+		hit.AddAnimation(rarm);
+
+	}
+	{// larm（左腕：武器を持つ場合も軽く後ろに
+		Animation larm;
+		larm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(2, VGet(-DX_PI / 10, -DX_PI / 12, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(4, VGet(-DX_PI / 8, -DX_PI / 10, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(6, VGet(-DX_PI / 12, -DX_PI / 12, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		larm.SetTag("larm");
+		hit.AddAnimation(larm);
+	}
+	{// rleg（右脚：少し浮かせる）
+		Animation rleg;
+		rleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(2, VGet(DX_PI / 24, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(4, VGet(DX_PI / 18, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(6, VGet(DX_PI / 24, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		rleg.SetTag("rleg");
+		hit.AddAnimation(rleg);
+	}
+	{	// lleg（左脚：バランスを取る）
+
+		Animation lleg;
+		lleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(2, VGet(-DX_PI / 24, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(4, VGet(-DX_PI / 18, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(6, VGet(-DX_PI / 24, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		lleg.SetTag("lleg");
+		hit.AddAnimation(lleg);
+	}
+
+	// アニメーション設定
+	hit.SetEndFrame(8.0f);
+	hit.SetLoop(false);
+	m_animator.AddAnimationClip("Hit", hit);
 
     ///--- 待機アニメーション ---///
 	AnimationClip eidle;

@@ -1,6 +1,6 @@
 #include "Weapon.h"
 #include "game_player.h"
-#include "EffekseerForDXLib.h"
+//#include "EffekseerForDXLib.h"
 
 // 剣の生成処理
 void Weapon::CreateSword(SwordType type)
@@ -152,11 +152,8 @@ void Weapon::Draw()
         float sukillhitRagius = 120.0f;
         
         // デバッグ用の赤い球を描画（3D表示）
-        DrawSphere3D(pos, hitRadius, 8, GetColor(255, 0, 0), GetColor(255, 0, 0), false);
+        //DrawSphere3D(pos, hitRadius, 8, GetColor(255, 0, 0), GetColor(255, 0, 0), false);
 
-
-        // 広範囲攻撃中の紫の球を描画（3D表示）
-       // DrawSphere3D(pos, sukillhitRagius, 8, GetColor(128, 0, 128), GetColor(128, 0, 128), false);
     }
 }
 
@@ -194,12 +191,6 @@ bool Weapon::CheckHitEnemy(VECTOR enemyPos, float enemyRadius)
         float bladeRadius = 45.0f;
 
 
-        //if (weaponinfo.SkillID == 50) // 広範囲スキル（例）
-        //{
-        //    bladeRadius = 120.0f; // ← スキル時だけ広い判定
-        //}
-
-
 
         // 球と球の距離チェック
         VECTOR diff = VSub(enemyPos, bladePos); // 差ベクトル
@@ -214,4 +205,22 @@ bool Weapon::CheckHitEnemy(VECTOR enemyPos, float enemyRadius)
 
     // どの刃パーツにも当たっていない
     return false;
+}
+
+VECTOR Weapon::GetTipWorldPos()
+{
+    DxlibBox* Tip = m_swordModel.GetModel("m_swordHandle");
+    if (Tip)
+    {
+        return Tip->GetWorldPos();
+    }
+
+    DxlibBox* Handle = m_swordModel.GetModel("m_swordHandle");
+    if (Handle)
+    {
+        return Handle->GetWorldPos();
+    }
+
+    // 最後の安全策としてゼロベクトルを返す
+    return VGet(0.0f, 0.0f, 0.0f);
 }

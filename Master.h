@@ -11,6 +11,7 @@ public:
 	static ObjectManager* objectManager;
 	static SceneManager* sceneManager;
 	static ResourceManager* resManager;
+	 
 
 	static float resultPlayTime;   // ゲーム中のプレイ時間（秒）
 };

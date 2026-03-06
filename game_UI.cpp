@@ -59,9 +59,9 @@ void GameUI::Init()
 
     // ResourceManager を使って画像読み込み
     ResourceManager* rm  = Master::resManager;
-    m_iconHandle         = rm->GetImage("Resource/UI/Player_Icon.png");           // Playerのアイコンの画像を取る（仮）
-    m_skillIcon[0]       = rm->GetImage("Resource/UI/ChargeAttack_Icon.png");     // 突進攻撃(スキル1)の画像を取る（仮）
-    m_skillIcon[1]       = rm->GetImage("Resource/UI/WideAttack_Icon.png");       // 広範囲攻撃(スキル2)の画像をを取る（仮）
+    m_iconHandle         = rm->GetImage("Resource/Image/GameMain/Player_Icon.png");           // Playerのアイコンの画像を取る（仮）
+    m_skillIcon[0]       = rm->GetImage("Resource/Image/GameMain/ChargeAttack_Icon.png");     // 突進攻撃(スキル1)の画像を取る（仮）
+    m_skillIcon[1]       = rm->GetImage("Resource/Image/GameMain/WideAttack_Icon.png");       // 広範囲攻撃(スキル2)の画像をを取る（仮）
    
 
     // 読み込み失敗チェック
@@ -138,7 +138,7 @@ void GameUI::DrawGauge(int x, int y, int w, int h, float rate, unsigned int col)
 //-------------------------------
 //   スキルアイコン描画
 //--------------------------------
-void GameUI::DrawSkillIcon(int x, int y, int handle, float timer, float timerMax)
+void GameUI::DrawSkillIconScaled(int x, int y, int handle, float timer, float timerMax, float scale)
 {
     // スキルUIの画像ハンドル
     if (handle < 0)
@@ -149,6 +149,9 @@ void GameUI::DrawSkillIcon(int x, int y, int handle, float timer, float timerMax
     // アイコンサイズ（読み込んだ画像サイズ）
     int skillIconW, skillIconH;
     GetGraphSize(handle, &skillIconW, &skillIconH);
+
+    int drawW = (int)(skillIconW * scale);
+    int drawH = (int)(skillIconH * scale);
 
     // クールタイムの割合
     float rate = (timerMax > 0.0f) ? (timer / timerMax) : 0.0f;
@@ -161,17 +164,17 @@ void GameUI::DrawSkillIcon(int x, int y, int handle, float timer, float timerMax
         rate = 0.0f;
     }
 
-    // "解除されている高さ"
-    int visibleHeight = (int)(skillIconH * (1.0f - rate));
+    // "解除されている高さ" 
+    int visibleHeight = (int)(drawH * (1.0f - rate));
+
+    // なめらか補間ON（1回だけ）
+    SetDrawMode(DX_DRAWMODE_BILINEAR);
 
     // ライン描画：下から透過度を上げていく
-    for (int iy = 0; iy < skillIconH; iy++)
+    for (int iy = 0; iy < drawW; iy++)
     {
-        int srcY = iy;        // 元画像の行番号
-        int dstY = y + iy;    // 描画先の行位置
-
-        // iy が visibleHeight より上 → まだクールタイム中
-        // iy が visibleHeight より下 → クールタイム解除済み
+        int srcY = iy; // 元画像の行番号 
+        int dstY = y + iy; // 描画先の行位置
 
         float alpha;
         if (iy < visibleHeight)
@@ -182,18 +185,20 @@ void GameUI::DrawSkillIcon(int x, int y, int handle, float timer, float timerMax
         else
         {
             // 上に行くほど暗く（透明度増）
-            float t = (float)(iy - visibleHeight) / (float)(skillIconH - visibleHeight);
-            alpha = 40 + t * 140;  // 40～140 の透明度で滑らかに変化
+            float t = (float)(iy - visibleHeight) / (float)(drawH - visibleHeight + 1);
+            alpha = 40 + t * 140;   // 40～140 の透明度で滑らかに変化
         }
 
         // 1ラインずつ描画
         SetDrawBlendMode(DX_BLENDMODE_ALPHA, (int)alpha);
-        DrawRectGraph(x, dstY, 0, srcY, skillIconW, 1, handle,TRUE);
-        // x, lineY = 描画先;  0, iy = 元画像のライン; skillIconW, 1 = 幅w, 高さ1px
-    }
+        SetDrawMode(DX_DRAWMODE_BILINEAR);
 
+        DrawRectExtendGraph(x, dstY, x + drawW, y + srcY + 1, 0, (int)(srcY / scale), skillIconW, 1, handle, TRUE);
+    }
+       
     // ブレンド解除
     SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+    SetDrawMode(DX_DRAWMODE_NEAREST);
 }
 
 // --------------------------------
@@ -201,8 +206,19 @@ void GameUI::DrawSkillIcon(int x, int y, int handle, float timer, float timerMax
 // --------------------------------
 void GameUI::Draw()
 {
-    // プレイヤーアイコン
-    DrawGraph(baseX - 20, baseY - 15, m_iconHandle, TRUE);
+    int screenW, screenH;
+    GetWindowSize(&screenW, &screenH);
+
+    // UIスケール設定 
+    float uiScale = 1.3f;
+
+   
+    ///--- プレイヤーアイコン ---/// 
+    int iconW, iconH;
+    GetGraphSize(m_iconHandle, &iconW, &iconH); 
+    int iconDrawW = (int)(iconW * uiScale);
+    int iconDrawH = (int)(iconH * uiScale);
+    DrawExtendGraph(baseX - 30, baseY - 70, baseX - 30 + iconDrawW, baseY - 70 + iconDrawH, m_iconHandle, TRUE);
 
     // ---- HPゲージ色分岐 ----
     unsigned int hpColor;
@@ -219,16 +235,23 @@ void GameUI::Draw()
         hpColor = GetColor(255, 60, 60);     // 赤
     }
 
-    // HPゲージ
-    DrawGauge(baseX + 277, baseY + 209, 350, 40, (float)m_currenthp / m_maxHp, hpColor);
+    // HPゲージ描画
+    DrawGauge(baseX + 356, baseY + 195, 500, 55, (float)m_currenthp / m_maxHp, hpColor);
 
-    // SPゲージ
-    DrawGauge(baseX + 277, baseY + 179, 350, 30, (float)m_currentsp / m_maxSp, GetColor(40, 150, 255));
+    // SPゲージ描画
+    DrawGauge(baseX + 356, baseY + 155, 500, 40, (float)m_currentsp / m_maxSp, GetColor(40, 150, 255));
 
+
+    ///--- スキルアイコン ---/// 
+    int marginRight = 150;
+    int marginBottom = 150; 
+    int spacing = 150;
 
     // スキル1アイコン
-    DrawSkillIcon(1030, 600, m_skillIcon[0], m_skillTimer[0], m_skillTimerMax[0]);
+    DrawSkillIconScaled(screenW - marginRight - spacing, screenH - marginBottom,
+                        m_skillIcon[0], m_skillTimer[0], m_skillTimerMax[0], uiScale);
     
     // スキル2アイコン
-    DrawSkillIcon(1150, 600, m_skillIcon[1], m_skillTimer[1], m_skillTimerMax[1]);    
+    DrawSkillIconScaled(screenW - marginRight, screenH - marginBottom, 
+                        m_skillIcon[1], m_skillTimer[1], m_skillTimerMax[1], uiScale);
 }

@@ -54,4 +54,6 @@ public:
     // Player から右腕にアタッチするためにモデル情報を取得できるようにする
     Model01* GetModel() { return &m_swordModel; }
 
+    // 剣の先端位置取得
+    VECTOR GetTipWorldPos();
 };

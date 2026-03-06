@@ -54,6 +54,26 @@ AnimationClip* Animator::GetAnimationClip(std::string tag)
 }
 
 
+bool Animator::IsAnimationEnd() const
+{
+    // 現在のアニメが存在しない場合は false
+    if (currentAnimation.empty())
+    {
+        return false;
+    }
+
+    const AnimationClip& clip = clips.at(currentAnimation);
+
+    //// ループするアニメは終了しない
+    //if (clip.IsLoop())
+    //{
+    //    return false;
+    //}
+
+    // 現在のフレームが最終フレームに達していれば終了
+    return frame >= clip.GetEndFrame();
+}
+
 
 void Animator::Update(void)
 {

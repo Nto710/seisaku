@@ -30,13 +30,13 @@ int ResourceManager::GetImage(std::string name)
 		if (handle == -1)
 		{
 			// ƒtƒ@ƒCƒ‹‚ª‘¶İ‚µ‚È‚¢A‚Ü‚½‚Í“Ç‚İ‚İ¸”s
-			printfDx("yResourceManagerz‰æ‘œ‚Ìƒ[ƒh‚É¸”s‚µ‚Ü‚µ‚½: %s\n", name.c_str());
+			//printfDx("yResourceManagerz‰æ‘œ‚Ìƒ[ƒh‚É¸”s‚µ‚Ü‚µ‚½: %s\n", name.c_str());
 			return -1;
 		}
 
 		// ¬Œ÷‚µ‚½‚ç“o˜^
 		m_images[name] = handle;
-		printfDx("yResourceManagerz‰æ‘œ‚ğƒ[ƒh‚µ‚Ü‚µ‚½: %s\n", name.c_str());
+		//printfDx("yResourceManagerz‰æ‘œ‚ğƒ[ƒh‚µ‚Ü‚µ‚½: %s\n", name.c_str());
 	}
 
 	// Šù‚É“o˜^Ï‚İ‚È‚ç‚»‚Ìƒnƒ“ƒhƒ‹‚ğ•Ô‚·

@@ -28,6 +28,8 @@ FSM* FSMFactory::Create(const std::string& fsmType, GameObject* obj)
 		fsm->RegisterState(PLAYER_STATE_HEAVYATTACK2, new PSHeavyAttack2());	// ‹­UŒ‚‚Q
 		fsm->RegisterState(PLAYER_STATE_CHATGEATTACK, new PSChatgeAttack());	// ƒXƒLƒ‹‚P(“ËiUŒ‚)
 		fsm->RegisterState(PLAYER_STATE_WIDEATTACK,   new PSWideAttack());		// ƒXƒLƒ‹‚Q(L”ÍˆÍUŒ‚)
+		//fsm->RegisterState(PLAYER_STATE_TAKEDAMAGE,   new PSTakeDamage());		// ”íUŒ‚ó‘Ô
+		//fsm->RegisterState(PLAYER_STATE_DEAD,         new PSDead());	    	// €–Só‘Ô
 
 		fsm->SetCurrentState(PLAYER_STATE_IDLE, obj);						//‰ŠúState‚Ìİ’è
 	}

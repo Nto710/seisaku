@@ -21,7 +21,7 @@ public:
     void AddAnimation(Animation& anim);
     void SetEndFrame(float end);
     void SetLoop(bool l);
-    float GetEndFrame();
+    float GetEndFrame() const;
     bool IsLoop();
 
     void Update(Animator* boss, float frame);

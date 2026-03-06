@@ -10,6 +10,7 @@
 #include <cassert>
 #include <algorithm>
 #include "InputManager.h"
+#include "SoundManager.h"
 
 //------------------------------------------------------------------------------------------------------------
 //【構造体】キーフレーム構造体
@@ -77,6 +78,8 @@ Player::Player()
 	m_currentTargetIndex = 0;
 
 	m_groundMargin = 0.0;
+
+	m_fadeStarted = false;
 }
 
 Player::~Player()
@@ -253,6 +256,11 @@ void Player::UpdateMove()
 	VECTOR dir = GetDir();
 	float  spd = GetSpeed();
 
+	if (IsKnockback() || PlayerDead)
+	{
+		return;
+	}
+
 	// -----------------------------
 	// 回避移動（最優先）
 	// -----------------------------
@@ -356,37 +364,38 @@ void Player::CheckAttackHit()
 		return;
 	}
 
+
 	// 弱攻撃判定
 	if (RightAttack)
 	{
 		// 攻撃情報を取得
-		PlayerAttackInfo playerinfo;
+		PlayerAttackInfo rightAttackinfoinfo;
 
 		//攻撃状態のアニメーション中だけ判定
 		switch (m_state)
 		{
 		case PLAYER_STATE_RIGHTATTACK1:
-			playerinfo = g_PrightattackInfos[0];
+			rightAttackinfoinfo = g_PrightattackInfos[0];
 			break;
 		case PLAYER_STATE_RIGHTATTACK2:
-			playerinfo = g_PrightattackInfos[1];
+			rightAttackinfoinfo = g_PrightattackInfos[1];
 			break;
 		case PLAYER_STATE_RIGHTATTACK3:
-			playerinfo = g_PrightattackInfos[2];
+			rightAttackinfoinfo = g_PrightattackInfos[2];
 			break;
 		}
 
 		// AttackID を確定
-		int attackID = playerinfo.AttackID;
+		int attackID = rightAttackinfoinfo.AttackID;
 
 		// 弱攻撃のダメージ
-		int Damage = playerinfo.damage;
+		int Damage = rightAttackinfoinfo.damage;
 
-		float Knockback = playerinfo.maxKnockBack;
+		float Knockback = rightAttackinfoinfo.maxKnockBack;
 
-		float Blink = playerinfo.Blink;
+		float Blink = rightAttackinfoinfo.Blink;
 
-		float AddAttack = playerinfo.AddSP;
+		float AddAttack = rightAttackinfoinfo.AddSP;
 
 		// 敵リストを走査
 		for (auto& enemy : g_enemyList)
@@ -434,30 +443,30 @@ void Player::CheckAttackHit()
 	else if (HeavyAttack)
 	{
 		// 攻撃情報を取得
-		PlayerAttackInfo playerinfo;
+		PlayerAttackInfo heavyAttackinfo;
 
 		//攻撃状態のアニメーション中だけ判定
 		switch (m_state)
 		{
 		case PLAYER_STATE_HEAVYATTACK1:
-			playerinfo = g_PheavyattackInfos[0];
+			heavyAttackinfo = g_PheavyattackInfos[0];
 			break;
 		case PLAYER_STATE_HEAVYATTACK2:
-			playerinfo = g_PheavyattackInfos[1];
+			heavyAttackinfo = g_PheavyattackInfos[1];
 			break;
 		}
 
 		// AttackID を確定
-		int attackID = playerinfo.AttackID;
+		int attackID = heavyAttackinfo.AttackID;
 
 		// 弱攻撃のダメージ
-		int Damage = playerinfo.damage;
+		int Damage = heavyAttackinfo.damage;
 
-		float Knockback = playerinfo.maxKnockBack;
+		float Knockback = heavyAttackinfo.maxKnockBack;
 
-		float Blink = playerinfo.Blink;
+		float Blink = heavyAttackinfo.Blink;
 
-		float AddAttack = playerinfo.AddSP;
+		float AddAttack = heavyAttackinfo.AddSP;
 
 		// 敵リストを走査
 		for (auto& enemy : g_enemyList)
@@ -504,35 +513,27 @@ void Player::CheckAttackHit()
 	else if (SkillAttack)
 	{
 		// 攻撃情報を取得
-		PlayerSkillInfo pskillinfo;
+		PlayerSkillInfo PSkillinfo;
 
 		//攻撃状態のアニメーション中だけ判定
 		switch (m_state)
 		{
 		case PLAYER_STATE_CHATGEATTACK:	//(スキル１)
-			pskillinfo = g_PskillInfos[0];
+			PSkillinfo = g_PskillInfos[0];
 			break;
 		case PLAYER_STATE_WIDEATTACK:	// (スキル２)
-			pskillinfo = g_PskillInfos[1];
+			PSkillinfo = g_PskillInfos[1];
 			break;
 		}
 
-		int skllID = pskillinfo.SkillID;
+		int skllID = PSkillinfo.SkillID;
 
-		int Damage = pskillinfo.damage;
+		int Damage = PSkillinfo.damage;
 
-		int KnockBack = pskillinfo.maxKnockBack;
+		int KnockBack = PSkillinfo.maxKnockBack;
 
-		int Blink = pskillinfo.Blink;
+		int Blink = PSkillinfo.Blink;
 
-		// 現在のアニメーションフレームを取得
-		int currentFrame = GetAnimator()->GetCurrentFrame();
-
-		// アニメーションフレーム外なら判定しない
-		if (currentFrame < pskillinfo.startFrame || currentFrame > pskillinfo.endFrame)
-		{
-			return;
-		}
 
 		// 敵リストを走査
 		for (auto& enemy : g_enemyList)
@@ -550,37 +551,124 @@ void Player::CheckAttackHit()
 				continue;
 			}
 
-			// 敵の位置と半径を取得して剣の刃部分との当たり判定
-			if (m_weapon.CheckHitEnemy(enemy->GetPos(), enemy->GetHitRadius()))
+			// スキル別 当たり判定
+			if (m_state == PLAYER_STATE_WIDEATTACK)
 			{
-				// 初ヒット → 記録する
-				m_hitTable[enemy] = skllID;
-
-
-				// 攻撃方向（プレイヤー → 敵）を計算
-				VECTOR hitDir = VNorm(VSub(enemy->GetPos(), GetPos()));
-
-				// 無敵時間リセット 
-				enemy->ResetInvincible();
-
-				// 敵へのダメージ処理（ダメージ量、無敵判定フレーム、ノックバック方向）
-				enemy->TakeDamage(Damage, 60, hitDir);
-
-				// ノックバック開始（info.maxKnockBackで威力を設定）
-				enemy->StartKnockback(hitDir, KnockBack, 60);
-
-				// ヒット時に敵を点滅させる（演出）
-				enemy->StartBlink(Blink);
+				// スキル2：広範囲判定（後で実装）
+				isHit = CheckWideRange(enemy, PSkillinfo);
 			}
-		}
+			else
+			{
+				// スキル1：敵の位置と半径を取得して剣の刃部分との当たり判定
+				isHit = m_weapon.CheckHitEnemy(enemy->GetPos(), enemy->GetHitRadius());
+			}
+
+			if (!isHit)
+			{
+				continue;
+			}
+
+			// 初ヒット → 記録する
+			m_hitTable[enemy] = skllID;
+
+			// 攻撃方向（プレイヤー → 敵）を計算
+			VECTOR hitDir = VNorm(VSub(enemy->GetPos(), GetPos()));
+
+			// 無敵時間リセット 
+			enemy->ResetInvincible();
+
+			// 敵へのダメージ処理（ダメージ量、無敵判定フレーム、ノックバック方向）
+			enemy->TakeDamage(Damage, 60, hitDir);
+
+			// ノックバック開始（info.maxKnockBackで威力を設定）
+			enemy->StartKnockback(hitDir, KnockBack, 60);
+
+			// ヒット時に敵を点滅させる（演出）
+			enemy->StartBlink(Blink);
+		}		
 	}
 }
+
+bool Player::CheckWideRange(Enemy* enemy, const PlayerSkillInfo& info)
+{
+	VECTOR PlayerPos = GetPos();
+	VECTOR EnemyPos = enemy->GetPos();
+
+	VECTOR toEnemy = VSub(EnemyPos, PlayerPos);
+
+	float dist = VSize(toEnemy);
+
+	// 半径判定（円形）
+	if (dist > info.range)
+	{
+		return false;
+	}
+
+	// 向き判定（扇形にしたい場合）
+	if (info.angle < 360.0f)
+	{
+		VECTOR dir = VNorm(GetDir());
+		VECTOR toE = VNorm(toEnemy);
+
+		float dot = VDot(dir, toE);
+		float angle = acosf(dot) * 180.0f / DX_PI;
+
+		if (angle > info.angle * 0.5f)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
 
 // ヒットテーブルをクリア
 void Player::ClearHitTable()
 {
 	m_hitTable.clear();
 }
+
+
+void Player::UpdateMoveSE()
+{
+	PMoveSE nextSE = PMoveSE::None;
+
+	if (m_isMoving)
+	{
+		nextSE = m_isRun ? PMoveSE::Run : PMoveSE::Walk;
+	}
+
+	// 状態が同じなら何もしない（←超重要）
+	if (nextSE == m_currentMoveSE)
+	{
+		return;
+	}
+
+	// 一旦すべて止める
+	SoundManager::Instance().StopSE("Resource/Sound/GameMain/PlayerSE/PWalk.mp3");
+	SoundManager::Instance().StopSE("Resource/Sound/GameMain/PlayerSE/PRun.mp3");
+
+	// 必要なSEだけ鳴らす
+	switch (nextSE)
+	{
+	case PMoveSE::Walk:
+		SoundManager::Instance().PlaySE("Resource/Sound/GameMain/PlayerSE/PWalk.mp3");
+		break;
+
+	case PMoveSE::Run:
+		SoundManager::Instance().PlaySE("Resource/Sound/GameMain/PlayerSE/PRun.mp3");
+		break;
+
+	case PMoveSE::None:
+	default:
+		break;
+
+	}
+
+	m_currentMoveSE = nextSE;
+}
+
 
 
 //----------------------------------------------------------------------------------------------------------	
@@ -601,6 +689,7 @@ void Player::UpdateEnemiesInRange()
 		{
 			continue;
 		}
+
 		// プレイヤーと敵の距離を計算
 		VECTOR EnemyPos = enemy->GetPos();
 		VECTOR PlayerPos = GetPos();
@@ -618,7 +707,10 @@ void Player::UpdateEnemiesInRange()
 	// 範囲内に敵がいなければロックオン解除
 	if (m_enemiesInRange.empty())
 	{
-		m_lockOnTarget = nullptr;
+		if (!IsLockOn())
+		{
+			m_lockOnTarget = nullptr;
+		}
 		return;
 	}
 
@@ -651,6 +743,7 @@ void Player::SwitchLockOnTarget(int direction)
 		return; // 範囲内に2体以上いない場合は切り替え禁止
 	}
 
+
 	// 現在インデックスを進める
 	m_currentTargetIndex += direction;
 
@@ -681,12 +774,12 @@ void Player::DrawEnemyMarkers()
 
 	// ResourceManagerからマーカー画像を取得
 	ResourceManager* rm = Master::resManager;
-	int lockOnMarkerTex = rm->GetImage("Resource/UI/TargetMarker.png");
+	int lockOnMarkerTex = rm->GetImage("Resource/Image/GameMain/TargetMarker.png");
 
 	// 万が一まだロードされていなければ読み込む
 	if (lockOnMarkerTex == -1)
 	{
-		lockOnMarkerTex = rm->LoadImageFromFile("Resource/UI/TargetMarker.png");
+		lockOnMarkerTex = rm->LoadImageFromFile("Resource/Image/GameMain/TargetMarker.png");
 	}
 
 
@@ -727,12 +820,14 @@ void Player::DrawLockedOnEnemyHP()
 
 	float hpRate = (float)target->GetHP() / target->GetMaxHP();
 
-	int barW = 350;
-	int barH = 30;
+	int barW = 650;
+	int barH = 55;
 
 	// ---- 中央上に描画 ----
-	int screenW = 1280;  // 画面サイズ
-	int screenH = 720;
+	
+	// 現在のウィンドウの大きさを取得
+	int screenW, screenH;
+	GetWindowSize(&screenW, &screenH);
 
 	int x = screenW / 2 - barW / 2;
 	int y = 50;
@@ -763,44 +858,44 @@ void Player::DrawLockedOnEnemyHP()
 //  距離・キー入力・敵死亡でロックオン解除処理
 void Player::UpdateLockOn()
 {
-	// ロックオンフラグがtrueなら
-	if (m_isLockOn)
+	
+	// ロックオンしていなければ何もしない
+	if (!IsLockOn())
 	{
-		// ロックオンターゲットがいて、、ロックオンフラグがfalseなら
-		if (GetLockOnTarget() != nullptr &&!m_releaseLockOn)
-		{
-			// プレイヤーから一定距離以上離れた場合
-			VECTOR toEnemy    = VSub(GetLockOnTarget()->GetPos(), GetPos());
-			float distToEnemy = VSize(toEnemy);
-			if (distToEnemy > m_LockOnRange)
-			{
-				m_releaseLockOn = true;
-				m_isLockOn = false;
-			}
-			
-			// 敵が削除済み（nullptr）または死亡フラグなど
-			if (GetLockOnTarget()->IsDead())
-			{
-				m_releaseLockOn = true;
+		return;
+	}
 
-				m_isLockOn = false;
-			}
-			
-			// ロックオン解除Rキーを押した場合
-			if (InputManager::CheckHitKeyDown(KEY_INPUT_R) )
-			{
-				m_releaseLockOn = true;
+	// 現在のロックオンターゲットを取得
+	Enemy* target = GetLockOnTarget();
 
-				m_isLockOn = false;
-			}
+	
+	// targetがいなかったら
+	if (target == nullptr)
+	{
+		return;
+	}
 
-			// ロック解除処理
-			if (m_releaseLockOn)
-			{
-				SetLockOnTarget(nullptr); // Player側を解除
-				m_releaseLockOn = false;
-			}
-		}
+	// ターゲット死亡時は即解除
+	if (target->IsEnemyDead())
+	{
+		m_releaseLockOn = true;
+	}
+
+	// 距離チェック（ロックオン範囲外）
+	VECTOR toEnemy = VSub(target->GetPos(), GetPos());
+	float distToEnemy  = VSize(toEnemy);
+
+	if (distToEnemy > m_LockOnRange)
+	{
+		m_releaseLockOn = true;
+	}
+
+	// ロック解除処理（ここに一本化）
+	if (m_releaseLockOn)
+	{
+		SetLockOnTarget(nullptr);	// Player側のロックオン解除
+		m_isLockOn = false;         // ロックオン状態をOFF
+		m_releaseLockOn = false;    // フラグ初期化
 	}
 }
 
@@ -1005,6 +1100,19 @@ void Player::CheckWall()
 // 更新処理（アニメーション・状態遷移・ロックオン管理）
 int Player::Update()
 {
+	
+	//  死亡中はここで完全分岐
+	if (PlayerDead)
+	{
+		// アニメーション更新だけは必要
+		m_animator.Update();
+
+		DeadUpdate();
+		UpdateFadeOut();
+
+		return 0; // ← FSM・入力・移動・ロックオン全部止める
+	}
+
 	///--- 入力状態取得 ---///
 
 	// キー設定したクラスを使えるようにする。
@@ -1040,20 +1148,19 @@ int Player::Update()
 	// 壁を考慮した水平移動（XZ）
 	CheckWall();
 
-
-
 	///--- 攻撃・武器・当たり判定 ---///
 
 	// 剣の更新
 	UpdateWeapon();
 
-	// Player→Enemyの攻撃ヒット処理関数
-	CheckAttackHit();
 
 	///--- アニメーション更新 ---///
 
 	// アニメーション更新
 	m_animator.Update();
+
+	// --- 死亡中の進行処理 ---
+	TakeHitUpdate();
 
 
 	///--- モデルへ最終位置を反映 ---///
@@ -1088,9 +1195,35 @@ int Player::Update()
 	// SP自然回復を毎フレーム更新
 	UpdateSP();  // ←ここで毎フレーム呼ぶ
 
+	UpdateMoveSE();
+
 	return 0;
 }
 
+
+void Player::DebugPadInput()
+{
+	//int padState = InputManager::padNow;
+
+	//// ボタンごとの表示
+	//printfDx("Pad State: 0x%08X", padState);
+
+	//printfDx("A  : %d", InputManager::PressPad(PAD_INPUT_A));
+	//printfDx("B  : %d", InputManager::PressPad(PAD_INPUT_B));
+	//printfDx("X  : %d", InputManager::PressPad(PAD_INPUT_X));
+	//printfDx("Y  : %d", InputManager::PressPad(PAD_INPUT_Y));
+	//printfDx("L  : %d", InputManager::PressPad(PAD_INPUT_L));
+	//printfDx("R  : %d", InputManager::PressPad(PAD_INPUT_R));
+	//printfDx("LL : %d", InputManager::PressPad(PAD_INPUT_LL)); // L2
+	//printfDx("RR : %d", InputManager::PressPad(PAD_INPUT_RR)); // R2
+	//printfDx("Start : %d", InputManager::PressPad(PAD_INPUT_START));
+	//printfDx("Up    : %d", InputManager::PressPad(PAD_INPUT_UP));
+	//printfDx("Down  : %d", InputManager::PressPad(PAD_INPUT_DOWN));
+	//printfDx("Left  : %d", InputManager::PressPad(PAD_INPUT_LEFT));
+	//printfDx("Right : %d", InputManager::PressPad(PAD_INPUT_RIGHT));
+
+	
+}
 
 //------------------------------------------------------------------------------------------------------------
 // 描画処理関係
@@ -1102,29 +1235,31 @@ void Player::Draw()
 	// 現在再生中のアニメーション名をDxLib上に描画
 	std::string animName = "Player:";
 	animName += m_animator.GetCurrentntAnimationClip() + "\n";
-	printfDx(animName.c_str());
+	//printfDx(animName.c_str());
 
 	// 現在のHPを左上に描画
-	printfDx("Player HP: %d\n", m_currenthp);
+	//printfDx("Player HP: %d\n", m_currenthp);
 
 	// 現在のSPを左上に描画
-	printfDx("Player SP: %d\n", m_currentsp);
+	//printfDx("Player SP: %d\n", m_currentsp);
+
+	DebugPadInput();
 
 	// ロックオン中のEnemy
 	if (m_lockOnTarget) 
 	{
-		printfDx("TargetEnemy:%s\n", GetLockOnTarget()->GetTag().c_str());
+		//printfDx("TargetEnemy:%s\n", GetLockOnTarget()->GetTag().c_str());
 	}
 
 	VECTOR pos = GetPos();
 
-	printfDx("groundY=%.2f\n", groundY);
-	printfDx("posX=%.2f", pos.x);
-	printfDx("posY=%.2f", pos.y);
-	printfDx("posZ=%.2f\n", pos.z);
-	printfDx("footY=%.2f\n", lowestFootY);
-	printfDx("grav=%.2f\n", m_gravity);
-	printfDx("HitWall=%d\n ", m_hitWall);
+	//printfDx("groundY=%.2f\n", groundY);
+	//printfDx("posX=%.2f", pos.x);
+	//printfDx("posY=%.2f", pos.y);
+	//printfDx("posZ=%.2f\n", pos.z);
+	//printfDx("footY=%.2f\n", lowestFootY);
+	//printfDx("grav=%.2f\n", m_gravity);
+	//printfDx("HitWall=%d\n ", m_hitWall);
 
 	// 点滅中なら色変更
 	if (m_isBlink)
@@ -1150,17 +1285,18 @@ void Player::Draw()
 
 
 	// ロックオンされていれば画面下にデカHP表示
-	if (m_isLockOn)
+	if (IsLockOn())
 	{
 		DrawLockedOnEnemyHP();
 	}
 
 
+
 	// デバッグ用の赤い球を描画(当たり判定：仮)
-	DrawSphere3D(GetPos(), m_hitRadius, 8, GetColor(255, 0, 0), GetColor(255, 0, 0), false);
+	//DrawSphere3D(GetPos(), m_hitRadius, 8, GetColor(255, 0, 0), GetColor(255, 0, 0), false);
 
 	// Playerのロックオン可能範囲
-	DrawSphere3D(GetPos(), m_LockOnRange, 16, GetColor(0, 255, 0), GetColor(0, 255, 0), FALSE);
+	//DrawSphere3D(GetPos(), m_LockOnRange, 16, GetColor(0, 255, 0), GetColor(0, 255, 0), FALSE);
 
 	//ロックオン中の敵マーカーを描画 
 	DrawEnemyMarkers();
@@ -1178,13 +1314,63 @@ void Player::Draw()
 // PlayerがEnemyの剣によって攻撃されたらHPをdamage分減らす。
 void Player::TakeDamage(int damage, int invincibleTimer, const VECTOR& hitDir)
 {
+	// すでに死亡していたら何もしないまたは、無敵中なら
+	if (PlayerDead || IsDead() || IsInvincible())
+	{
+		return;
+	}
+	
 	// 共通のHP減少
 	CharaBase::TakeDamage(damage, invincibleTimer, hitDir);
 
 	// 被弾したときにSPゲージ回復
 	AddSPOnDamaged(5);
 
+	if (!GetGuarding())
+	{
+		if (m_currenthp > 0)
+		{
+			// 被弾アニメ再生
+			GetAnimator()->SetAnimation("Hit");
 
+			SoundManager::Instance().PlaySE("Resource/Sound/GameMain/PlayerSE/PAttack_ByHit.mp3"); // AttackHitSE 
+
+			hitDamage = true;
+		}
+		else
+		{
+			// HP0なら死亡処理
+			isDead();
+		}
+	}
+}
+
+// 被弾更新
+void Player::TakeHitUpdate()
+{
+	if (!hitDamage || PlayerDead || IsDead())
+	{
+		return;
+	}
+
+	// 現在のアニメーション終了フレームを取得
+	EndAnim = m_animator.GetAnimationClip("Hit")->GetEndFrame();
+
+	currentFrame = m_animator.GetCurrentFrame();
+
+	// 死亡アニメ終了 → フェード開始
+	if (currentFrame >= EndAnim && hitDamage)
+	{
+		ClearHitFlag();
+
+		GetAnimator()->SetAnimation("Idle");
+	}
+}
+
+
+void Player::ClearHitFlag()
+{
+	hitDamage = false;
 }
 
 //--------------------------------------------------------------------------------------------
@@ -1194,30 +1380,51 @@ void Player::TakeDamage(int damage, int invincibleTimer, const VECTOR& hitDir)
 // HPが0でフェードアウト開始
 void Player::isDead()
 {
-	// HPが０になったら
-	CharaBase::isDead();
+	if (PlayerDead || IsDead())
+	{
+		return;
+	}
 
 	PlayerDead = true;
 
-	if (PlayerDead == true)
-	{
-		//ここに倒れたと時のアニメーションエンドフレーム
+	// 死亡アニメ再生
+	GetAnimator()->SetAnimation("Dead");
+	SoundManager::Instance().PlaySE("Resource/Sound/GameMain/PlayerSE/PDead.mp3"); // DeadSE 
+	SetSpeed(0.0f);
 
-		// 倒れたと時のアニメーションエンドフレームが過ぎたらフェードアウト
-
-		// フェードアウトを始める
-		StartFadeOut();
-
-		// Playerオブジェクト削除
-		Master::objectManager->RemoveObjectByTag("player");
-
-		clsDx();
-
-		// RESULTシーンへの遷移
-		Master::sceneManager->SetScene("RESULT");
-	}
+	// Hitフラグクリア
+	ClearHitFlag();
 }
 
+
+void Player::DeadUpdate()
+{
+	if (!PlayerDead || IsDead())
+	{
+		return;
+	}
+
+	// 現在のアニメーション終了フレームを取得
+	EndAnim = m_animator.GetAnimationClip("Dead")->GetEndFrame();
+
+	currentFrame = m_animator.GetCurrentFrame();
+
+	// 死亡アニメ終了 → フェード開始
+	if (!m_fadeStarted && currentFrame >= EndAnim)
+	{
+		m_fadeStarted = true;
+		StartFadeOut();
+	}
+
+	// フェード終了 → リザルトへ
+	if (m_fadeStarted && !IsFadeOut())
+	{
+		//Master::objectManager->RemoveObjectByTag("player");
+
+		clsDx();
+		Master::sceneManager->SetScene("GAMEOVER");
+	}
+}
 
 //------------------------------------------------------------------------------------------------------------
 // アニメーションまとめた関数(いずれまとめる.cppとかに移行する)
@@ -2158,6 +2365,122 @@ m_animator.AddAnimationClip("HeavyAttack2", heavyAttack2);
 	wideattack.SetLoop(false);
 	m_animator.AddAnimationClip("WideAttack", wideattack);
 
+	/// 攻撃ヒット　---///
+	AnimationClip hit;
+	{// body（少し後ろにのけぞる）
+		Animation anim;
+		anim.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));           // 通常姿勢
+		anim.AddKeyFrame(KeyFrame(2, VGet(DX_PI / 18, 0.0f, 0.0f)));     // 軽く後ろに傾く
+		anim.AddKeyFrame(KeyFrame(4, VGet(DX_PI / 12, 0.0f, 0.0f)));     // のけぞり最大
+		anim.AddKeyFrame(KeyFrame(6, VGet(DX_PI / 18, 0.0f, 0.0f)));     // 戻り始め
+		anim.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));          // 元の姿勢に復帰
+		anim.SetTag("body");
+		hit.AddAnimation(anim);
+	}
+	{// rarm（右腕：後ろに流れる）
+		Animation rarm;
+		rarm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(2, VGet(-DX_PI / 12, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(4, VGet(-DX_PI / 8, DX_PI / 12, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(6, VGet(-DX_PI / 12, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		rarm.SetTag("rarm");
+		hit.AddAnimation(rarm);
+
+	}
+	{// larm（左腕：武器を持つ場合も軽く後ろに
+		Animation larm;
+		larm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(2, VGet(-DX_PI / 10, -DX_PI / 12, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(4, VGet(-DX_PI / 8, -DX_PI / 10, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(6, VGet(-DX_PI / 12, -DX_PI / 12, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		larm.SetTag("larm");
+		hit.AddAnimation(larm);
+	}
+	{// rleg（右脚：少し浮かせる）
+		Animation rleg;
+		rleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(2, VGet(DX_PI / 24, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(4, VGet(DX_PI / 18, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(6, VGet(DX_PI / 24, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		rleg.SetTag("rleg");
+		hit.AddAnimation(rleg);
+	}
+	{	// lleg（左脚：バランスを取る）
+	
+		Animation lleg;
+		lleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(2, VGet(-DX_PI / 24, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(4, VGet(-DX_PI / 18, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(6, VGet(-DX_PI / 24, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(8, VGet(0.0f, 0.0f, 0.0f)));
+		lleg.SetTag("lleg");
+		hit.AddAnimation(lleg);
+	}
+
+	// アニメーション設定
+	hit.SetEndFrame(8.0f);
+	hit.SetLoop(false);
+	m_animator.AddAnimationClip("Hit", hit);
+
+    ///--- 死亡アニメーション ---///
+	AnimationClip dead;
+	{ // body（前に倒れる）
+		Animation anim;
+		anim.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));         // 通常姿勢
+		anim.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 18, 0.0f, 0.0f)));  // 少し前傾
+		anim.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 6, 0.0f, 0.0f)));  // 前に倒れ始め
+		anim.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 3, 0.0f, 0.0f)));  // 倒れる途中
+		anim.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 2, 0.0f, 0.0f)));  // 完全に倒れる
+		anim.SetTag("body");
+		dead.AddAnimation(anim);
+	}
+	{  // rarm（右腕：体に沿って倒れる）
+		Animation rarm;
+		rarm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 12, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 6, DX_PI / 12, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 4, DX_PI / 18, 0.0f)));
+		rarm.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 3, 0.0f, 0.0f)));
+		rarm.SetTag("rarm");
+		dead.AddAnimation(rarm);
+	}
+	{ // larm（左腕：剣や武器を持っている場合も倒れる）
+		Animation larm;
+		larm.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 10, -DX_PI / 12, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 6, -DX_PI / 10, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 4, -DX_PI / 18, 0.0f)));
+		larm.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 3, 0.0f, 0.0f)));
+		larm.SetTag("larm");
+		dead.AddAnimation(larm);
+	}
+	{    // rleg（右脚：倒れる際に少し浮かせる）
+		Animation rleg;
+		rleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(5, VGet(DX_PI / 18, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(10, VGet(DX_PI / 12, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(15, VGet(DX_PI / 8, 0.0f, 0.0f)));
+		rleg.AddKeyFrame(KeyFrame(20, VGet(DX_PI / 6, 0.0f, 0.0f)));
+		rleg.SetTag("rleg");
+		dead.AddAnimation(rleg);
+	}
+	{ // lleg（左脚：バランスを取る）
+		Animation lleg;
+		lleg.AddKeyFrame(KeyFrame(0, VGet(0.0f, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(5, VGet(-DX_PI / 18, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(10, VGet(-DX_PI / 12, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(15, VGet(-DX_PI / 10, 0.0f, 0.0f)));
+		lleg.AddKeyFrame(KeyFrame(20, VGet(-DX_PI / 8, 0.0f, 0.0f)));
+		lleg.SetTag("lleg");
+		dead.AddAnimation(lleg);
+	}
+	// アニメーション設定
+	dead.SetEndFrame(20.0f);
+	dead.SetLoop(false);
+	m_animator.AddAnimationClip("Dead", dead);
 
 
 	///--- 待機アニメーション ---///

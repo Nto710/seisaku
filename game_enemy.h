@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 class Player;
+class SoundManager;
 
 //--------------------------------------------------------------
 // 攻撃情報
@@ -26,6 +27,8 @@ struct EnemyAttackInfo
 	int stepStartFrame = 0;     // 踏み込み開始
 	int stepEndFrame = 0;       // 踏み込み終了
 	float stepMovePerFrame = 0; // 1フレームの移動量
+
+	int effectFrame = -1;       // エフェクトを再生するフレーム
 };
 
 // 通常攻撃設定テーブル
@@ -34,13 +37,21 @@ const EnemyAttackInfo g_EnormalattackInfos[3] =
 	// AttackID, start, end, damage, knockback, blink, invincible, cooldown
 	
 	// NormalAttack1
-	{ 1,  0, 30, 10,  3.0f, 20.0f, 20.0f, 20.0f, 20, 40, 3.0f },
+	{ 1,  0, 30, 10,  8.0f, 20.0f, 20.0f, 20.0f, 20, 40, 3.0f, 10 },
 
 	// NormalAttack2
-	{ 2, 10, 35, 15,  6.0f, 25.0f, 20.0f, 30.0f, 12, 28, 4.5f},
+	{ 2, 10, 35, 15,  12.0f, 25.0f, 20.0f, 30.0f, 12, 28, 3.5f, 12},
 
 	// NormalAttack3
-	{ 3, 0, 20, 20, 18.0f, 35.0f, 40.0f, 45.0f,  10, 18, 5.5f}
+	{ 3, 0, 20, 20, 30.0f, 35.0f, 40.0f, 45.0f,  10, 18, 5.0f, 14}
+};
+
+// 今鳴っている足音
+enum class EMoveSE
+{
+	None,
+	Walk,
+	Run
 };
 
 //--------------------------------------------------------------
@@ -54,7 +65,7 @@ private:
 	FSM* m_fsm;			    // 状態管理
 	Player* player;			// プレイヤー参照
 	Weapon m_weapon;		// 敵が持つ武器オブジェクト
-
+	SoundManager* sound;
 
 	///--- 当たり判定・索敵関連 ---///
 	float m_hitRadius;		// 当たり判定の半径
@@ -62,7 +73,6 @@ private:
 	float m_AttackRange;	// 攻撃範囲
 	float m_SearchAngle;	// 扇形の視野角（度数法）
 	float m_SearchHpRange;	// HPゲージを描画する範囲
-
 	
 	///--- Idle（索敵待機）---///
 	int   m_idleTimer;     // 待機時間
@@ -101,7 +111,10 @@ private:
 	VECTOR m_lastHitDir = VGet(0, 0, 0);               // ヒット方向
 	bool   m_hitSuccess = false;                       // この攻撃でヒットしたか
 	bool   m_comboBroken = false;                      // コンボが途切れたか
+	
+	bool hitDamage = false;
 
+	bool m_effectPlayed = false; // エフェクト再生済みか
 
 	///--- Playerからの攻撃被弾時 ---///
 
@@ -113,7 +126,9 @@ private:
 
 	bool   m_isAttackMove;
 
+	bool m_fadeStarted = false;
 
+	bool EnemyRemove = false;
 	///--- 状態フラグ ---///
 
 	bool EnemyDead;
@@ -145,6 +160,16 @@ public:
 	void CreateModel(const std::string& CharaTexName) override;
 	void UpdateWeapon();		// 武器を腕に追従させる
 	void PlayerAllAnim(void);	// アニメーション一括登録
+
+	// 移動中フラグ
+	bool m_isMoving = false;
+
+	// 走り中フラグ
+	bool m_isRun = false;
+
+	EMoveSE m_currentMoveSE = EMoveSE::None;
+
+	void UpdateMoveSE();
 
 
     ///--- 索敵・行動判定 ---///
@@ -178,6 +203,8 @@ public:
 
 	bool IsAttackMove() const;
 
+
+
 	// コンボ判定
 	void SetComboTime(float combo_grace);
 	void UpdateVComboTime();
@@ -191,7 +218,9 @@ public:
 
 	// ダメージを受けた際の処理(Enemy固有の処理がある場合)
 	void TakeDamage(int damage, int invincibleTimer, const VECTOR& hitDir) override;
+	void TakeHitUpdate();			           //被弾更新
 	void OnHitByPlayer(const VECTOR& hitDir);  // 視界外攻撃を通知
+	void ClearHitFlag();
 
 	// 視界外攻撃フラグを立てる
 	void TriggerAlertByHit(const VECTOR& hitDir);
@@ -208,6 +237,7 @@ public:
 
 	///--- ヒット結果管理 ---///
 	void RecordAttackHit(const EnemyAttackInfo& info, const VECTOR& dir);
+
 	void ResetAttackResult();
 
 
@@ -218,9 +248,16 @@ public:
 	///--- HP・死亡 ---///	
 	void isDead()override;	// HPが0になった際の処理
 
+	void DeadUpdate();
+
 	void WorldToScreen();	// EnemyHPの処理
 
   
+	void ResetEffectFlag() { m_effectPlayed = false; }
+	bool IsEffectPlayed() const { return m_effectPlayed; }
+	void SetEffectPlayed() { m_effectPlayed = true; }
+
+
 	///--- セッター ---///
 
 	// FSM（状態管理）を外部からセット
@@ -233,7 +270,7 @@ public:
 
 	// 当たり判定半径を設定
 	void SetHitRadius(float radius) { m_hitRadius = radius; }
-	
+
 	// 首振り・索敵挙動の初期向き
 	void SetIdleBaseRotY(float rotY) { m_idleBaseRotY = rotY; }
 
@@ -246,6 +283,18 @@ public:
 	// コンボが途切れたかどうかを外部から設定
 	void SetComboBroken(bool combobroken) { m_comboBroken = combobroken; }
 	
+	bool SetMoving(bool Moveing)
+	{
+		m_isMoving = Moveing;
+		return m_isMoving;
+	}
+
+	bool SetRun(bool Running)
+	{
+		m_isRun = Running;
+		return m_isRun;
+	}
+
 	///--- ゲッター ---///
 
 	// 現在のFSMを取得
@@ -263,6 +312,13 @@ public:
 	// CharaBase 側の m_isKnockback を返す
 	bool IsKnockback() const { return m_isKnockback; }  
 
+	bool IsEnemyDead() const { return EnemyDead; }
+
+	// Enemy側
+	bool IsDeadFinished() const
+	{
+		return EnemyDead && m_fadeStarted && EnemyRemove;
+	}
 
 	// 最後にヒットした攻撃情報を取得
 	const EnemyAttackInfo* GetLastAttackInfo() const 
@@ -276,6 +332,8 @@ public:
 
 	// 最後にヒットした方向ベクトルを取得
 	const VECTOR& GetLastHitDir() const { return m_alertLookDir; }
+
+	Weapon* GetWeapon() { return &m_weapon; }
 
 };
 

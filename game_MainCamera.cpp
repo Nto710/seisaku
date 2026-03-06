@@ -1,7 +1,9 @@
 ﻿#include "game_MainCamera.h"
 #include "Master.h"
-#include <cassert>
+#include "InputManager.h"
 #include "game_enemy.h"
+#include <cassert>
+#include <EffekseerForDXLib.h>
 
 //---------------------------------------------------------------------------------------------------------------------------
 // コンストラクタ
@@ -130,29 +132,14 @@ int MainCamera::Update()
     //=======================================
     //--- [手動カメラ回転（矢印キー）]  ----//
     //========================================
-    
-    // →キーで右回転
-    if (CheckHitKey(KEY_INPUT_RIGHT))
+    if (!player->GetLockOnTarget())
     {
-        m_rot.y += 0.05f;
-    }
+        const float ROT_SPEED_Y = 0.06f; // 左右回転感度
+        const float ROT_SPEED_X = 0.04f; // 上下回転感度
 
-    // ←キーで左回転
-    if (CheckHitKey(KEY_INPUT_LEFT))
-    {
-        m_rot.y -= 0.05f;
-    }
-
-    // ↑キーで上回転
-    if (CheckHitKey(KEY_INPUT_UP))
-    {
-        m_rot.x += 0.02f; // 見下ろす方向へ（下向き）
-    }
-
-    // ↓キーで下回転
-    if (CheckHitKey(KEY_INPUT_DOWN))
-    {
-        m_rot.x -= 0.02f; // 見上げる方向へ（上向き）
+        // InputManager がまとめた「キー＋RStick」入力
+        m_rot.y += InputManager::GetCameraRotY() * ROT_SPEED_Y;
+        m_rot.x += InputManager::GetCameraRotX() * ROT_SPEED_X;
     }
 
     // X軸回転制限
@@ -179,6 +166,7 @@ int MainCamera::Update()
     m_pos.y += (desiredPos.y - m_pos.y) * followSpeed;
     m_pos.z += (desiredPos.z - m_pos.z) * followSpeed;
 
+    Effekseer_Sync3DSetting();
 
     //=================================
     //--- [ 注視点設定(カメラ)]  ----//

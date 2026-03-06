@@ -1,4 +1,3 @@
-
 #include "SceneGame.h"
 #include "Master.h"
 #include "game_player.h"
@@ -7,17 +6,29 @@
 #include "game_filed.h"
 #include "game_UI.h"
 #include "FSMFactory.h"
+#include "SoundManager.h"
+#include "FontManager.h"
 
-std::vector<Enemy*> enemies;
+
+// マップの範囲
+constexpr float MAPMIN_X = -5000.0f;
+constexpr float MAPMAX_X = 5000.0f;
+constexpr float MAPMIN_Z = -5000.0f;
+constexpr float MAPMAX_Z = 5000.0f;
+
+// 出現させたい数
+constexpr int ENEMY_SPAWN_COUNT = 5; 
 
 void SceneGame::Initialize(void)
-{
-	Player* player = nullptr;
+{	
+	Player* player = nullptr; 
 	Enemy* enemy = nullptr;
+	DrawBox(0, 0, 1280, 720, GetColor(0, 0, 0), TRUE);
 
+	//--------------------------------------------------------------
 	//1P側プレイヤーのインスタンスを作成する
+	//---------------------------------------------------------------
 	{
-		//Player* player;
 		player = new Player();
 		player->Init();
 		player->SetLayer(1);
@@ -27,21 +38,36 @@ void SceneGame::Initialize(void)
 		player->SetSpeed(10.0f);
 		player->SetTeam(1);
 		player->SetActive(TRUE); //初期状態でアクティブ
-		player->SetFSM(FSMFactory::Create("Player", player));
 		player->SetHitRadius(100.0f);
+		player->SetFSM(FSMFactory::Create("Player", player));
+
 		m_objects.push_back(player);
 	}
 
+	
+	//--------------------------------------------------------------
 	//Enemyのインスタンスを作成する
-	for (int i = 0; i < 1 ; i++)
+	//--------------------------------------------------------------
+	for (int i = 0; i < ENEMY_SPAWN_COUNT; i++)
 	{
-		//Enemy* enemy;
 		enemy = new Enemy();
 		enemy->Init();
 		enemy->SetLayer(2);
 		enemy->SetTag("enemy");
-		enemy->SetPos(VGet(1000.0f * i, 1000.0f, 1000.0f));
-		enemy->SetDir(VGet(0.0f, 0.0f, 0.0f)); // 1P側の初期方向を設定
+
+		// ランダムな座標を設定
+		float posX = MAPMIN_X + (rand() / (float)RAND_MAX) * (MAPMAX_X - MAPMIN_X);
+		float posZ = MAPMIN_Z + (rand() / (float)RAND_MAX) * (MAPMAX_Z - MAPMIN_Z);
+		float posY = 1000.0f; // 地面に合わせて必要ならRayCastで調整
+		enemy->SetPos(VGet(posX, posY, posZ));
+
+		// ランダム方向を設定（XZ平面）
+		float angle = (rand() / (float)RAND_MAX) * 2.0f * DX_PI; // 0～360度
+		VECTOR dir = VGet(cosf(angle), 0.0f, sinf(angle));       // 水平単位ベクトル
+		enemy->SetDir(dir);
+		//enemy->SetDir(VGet(0.0f, 0.0f, 0.0f)); // 1P側の初期方向を設定
+
+		// その他の初期設定
 		enemy->SetSpeed(10.0f);
 		enemy->SetTeam(1);
 		enemy->SetActive(TRUE); //初期状態でアクティブ
@@ -50,7 +76,7 @@ void SceneGame::Initialize(void)
 		enemy->SetPlayerPtr(player);
 		m_objects.push_back(enemy);
 		g_enemyList.push_back(enemy);
-		enemies.push_back(enemy);   // ★ 保存
+		m_enemies.push_back(enemy);   // ★ 保存
 	}
 
 	////Enemy2のインスタンスを作成する
@@ -72,7 +98,9 @@ void SceneGame::Initialize(void)
 	//	g_enemyList.push_back(enemy2);
 	//}
 
+	//---------------------------------------------
 	//MainCameraのインスタンスを作成する
+	//---------------------------------------------
 	{
 		MainCamera* obj;
 		obj = new MainCamera();
@@ -87,10 +115,11 @@ void SceneGame::Initialize(void)
 		m_objects.push_back(obj);
 	}
 
+	//---------------------------------------------
 	//Fieldのインスタンスを作成する
+	//----------------------------------------------
 	{
-		// Field生成
-		Field* field;
+		Field* field = nullptr;
 		field = new Field();
 
 		// GameObject共通初期化
@@ -111,8 +140,8 @@ void SceneGame::Initialize(void)
 
 		// Player / Enemy 側にも Field を注入
 		player->SetField(field);
-		
-		for (Enemy* e : enemies)
+
+		for (Enemy* e : m_enemies)
 		{
 			e->SetField(field);
 		}
@@ -120,7 +149,9 @@ void SceneGame::Initialize(void)
 		m_objects.push_back(field);
 	}
 
+	//---------------------------------------------
 	// GameUI のインスタンス作成
+	//---------------------------------------------
 	{
 		GameUI* ui;
 		ui = new GameUI();
@@ -133,9 +164,10 @@ void SceneGame::Initialize(void)
 		
 	}
 
-
-
+	//---------------------------------------------
 	// オブジェクトマネージャーに登録
+	//---------------------------------------------
+
 	Master::objectManager->ClearObjects();
 	for (auto obj : m_objects)
 	{
@@ -151,6 +183,12 @@ void SceneGame::Initialize(void)
 	StartTimer(); 
 
 	playTime = 0.0f;
+
+    // BGM再生
+	SoundManager::Instance().PlayBGM("Resource/Sound/GameMain/BGM/Stage01_BGM.mp3");
+
+	// UIフォント取得
+	m_uiFont = FontManager::GetInstance().GetFont("Arial", 32, 3, DX_FONTTYPE_ANTIALIASING_EDGE);
 }
 
 // 生きているEnemyを取得
@@ -202,7 +240,7 @@ void SceneGame::DrawPlayTime()
 	int minutes = elapsed / 60;
 	int seconds = elapsed % 60;
 
-	DrawFormatString(50, 80, GetColor(255, 255, 255),"TIME: %02d:%02d", minutes, seconds);
+	//DrawFormatStringToHandle(50, 80, GetColor(255, 255, 255), m_uiFont, "[ %02d:%02d ]", minutes, seconds);
 }
 
 
@@ -219,6 +257,7 @@ void SceneGame::Uninitialize(void)
 	g_enemyList.clear();
 	clsDx();
 
+	SoundManager::Instance().StopBGM();
 	Master::objectManager->ClearObjectsForce();
 }
 
@@ -229,50 +268,78 @@ void SceneGame::Update(void)
 	// プレイ時間の加算
 	playTime += 1.0f / 60.0f;         // 60FPS前提
 	Master::resultPlayTime = playTime; // リザルト用に常に更新
-	
+
 	// オブジェクトの更新処理を行う
 	Master::objectManager->UpdateObjects();
 
-	// 経過時間の描画を関数化
-	DrawPlayTime();
-
-	// 生きているEnemyを取得 
-	int AliveEnemy = AliveEnemyCount();
-
-	// 残り敵数を描画
-	DrawFormatString(50, 50, GetColor(255, 255, 255),"残り敵数: %d", AliveEnemy);
-
-	// 残りの敵が０引きになったらリザルトへ
-	if (AliveEnemy == 0)
+	///--- Enemy 死亡完了チェック＆削除 ---///
+	for (auto it = m_enemies.begin(); it != m_enemies.end(); )
 	{
-		Master::resultPlayTime = playTime;  // ← 関数で取得
+		Enemy* enemy = *it;
 
-		Master::sceneManager->SetScene("RESULT");
+		if (!enemy)
+		{
+			it = m_enemies.erase(it);
+			continue;
+		}
+
+		if (enemy->IsDeadFinished())
+		{
+			// ObjectManager から削除
+			Master::objectManager->RemoveObject(enemy);
+
+			// g_enemyList からも削除
+			auto git = std::find(g_enemyList.begin(), g_enemyList.end(), enemy);
+			if (git != g_enemyList.end())
+			{
+				g_enemyList.erase(git);
+			}
+
+			// enemies から削除
+			it = m_enemies.erase(it);
+
+			continue;
+		}
+
+		++it;
+	}
+
+	// フォントが正しく取得できているか確認
+	if (m_uiFont != -1)
+	{
+		//残り敵数取得
+		int aliveEnemy = AliveEnemyCount();
+
+		// 経過時間計算
+		int elapsed = GetElapsedTime();
+		int minutes = elapsed / 60;
+		int seconds = elapsed % 60;
+
+
+		// 残り敵数描画（左上）
+		//DrawFormatStringToHandle(40, 40, GetColor(255, 255, 255), m_uiFont, "Alive Enemy: %d", aliveEnemy);
+
+		// 経過時間の描画を関数化
+		DrawPlayTime();
+
+		// 生きているEnemyを取得 
+		int AliveEnemy = AliveEnemyCount();
+
+		///--- 敵が0体ならクリア処理 ---///
+		if (aliveEnemy == 0)
+		{
+			Master::resultPlayTime = playTime;
+
+			SoundManager::Instance().PlayBGM("Resource/Sound/GameMain/OtherSE/StageClearSE.mp3");
+
+			Master::sceneManager->SetScene("GAMECLEAR");
+		}
 	}
 }
 
 
 void SceneGame::LateUpdate(void)
 {
-	//フィールド判定
-	//for (auto obj : Master::objectManager->GetObjectList())
-	//{
-	//	if (obj->GetTag() == "fighter")
-	//	{
-	//		VECTOR pos = obj->GetPos();
-	//		VECTOR dir = obj->GetDir();
-	//		pos = VAdd(pos, VScale(dir, obj->GetSpeed())); // 位置を更新
-
-	//		if (pos.x < (320.0f + 32.0f) || pos.x > (960.0f - 32.0f))
-	//			dir.x = 0.0f; // X軸方向を0にする
-
-	//		if (pos.y < (64.0f + 32.0f) || pos.y > (640.0f - 32.0f))
-	//			dir.y = 0.0f; // Y軸方向を0にする
-
-	//		obj->SetDir(dir); // 方向を更新
-	//	}
-	//}
-
 
 	/////////////ここで最終的にPosを上書きしている。
 	////座標更新
@@ -289,6 +356,18 @@ void SceneGame::LateUpdate(void)
 			continue;
 		}
 
+
+		//だめーぞも取る
+        VECTOR pos = obj->GetPos();
+		if (pos.y < -100)
+		{
+            pos.x = 0.0f;
+            pos.z = 0.0f;
+            pos.y = 1000.0f; // 一定以下ならリセット
+		}
+
+        obj->SetPos(pos);
+
 		VECTOR move = VScale(obj->GetDir(), obj->GetSpeed());
 		obj->UpdateMove();
 	}
@@ -297,7 +376,28 @@ void SceneGame::LateUpdate(void)
 
 void SceneGame::Render(void)
 {
+	//3D
+
 	// オブジェクトの描画処理を行う
 	Master::objectManager->RenderObjects();
+
+	//2D
+
+	if (m_uiFont == -1)
+	{
+		return;
+	}
+
+	int aliveEnemy = AliveEnemyCount();
+
+	int elapsed = GetElapsedTime();
+	int minutes = elapsed / 60;
+	int seconds = elapsed % 60;
+
+	// 残り敵
+	DrawFormatStringToHandle(30, 710, GetColor(255, 255, 255), m_uiFont, "Alive Enemy: %d", aliveEnemy);
+
+	// 経過時間
+	DrawFormatStringToHandle(1700, 40, GetColor(255, 255, 255), m_uiFont, "[ %02d:% 02d ]", minutes, seconds);
 }
 

@@ -79,7 +79,14 @@ public:
 	// 地面判定用（追加）
 	float GetGroundHeight(float x, float z, float playerY);
 
+	// Fieldモデルロード
+	void FieldLoadModel();
+
+	// CSV読み込み
 	void LoadFieldPlacementCSV(const char* path);
+
+    // FieldObject生成
+	void FieldObjectCreate();
 
 	const std::vector<FieldObject*>& GetFieldObjects() const
 	{

@@ -617,6 +617,12 @@ void CharaBase::UpdateFadeOut()
 
 	m_alpha -= m_fadeSpeed;
 
+	EndFadeOut();
+}
+
+// フェードアウトsyuuryou
+void CharaBase::EndFadeOut()
+{
 	if (m_alpha <= 0)
 	{
 		m_alpha = 0;

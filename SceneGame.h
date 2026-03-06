@@ -3,14 +3,30 @@
 #include "IScene.h"
 #include "game_player.h"
 #include "game_enemy.h"
+#include "game_filed.h"
+#include "Object.h"
+
+#include <vector>
+
 
 class SceneGame : public IScene
 {
 private:
 
-	float m_PlayTimerCount;		// Play時間
+	// LoadingScene から受け取る実体
+	/*Player* m_player = nullptr;
+	Enemy* m_enemy = nullptr;
+	Field* m_field = nullptr;*/
 
-	float playTime = 0.0f;
+	// シーン内管理オブジェクト
+	std::vector<Enemy*>      m_enemies;
+
+	int m_uiFont;   // UI用フォント
+
+	// プレイ時間管理
+	int   m_PlayTimerCount = 0;   // 開始時刻（GetNowCount）
+	float playTime = 0.0f;        // 実プレイ時間（秒）
+	bool ChengeResult = false;
 
 public:
 	SceneGame() = default;
@@ -22,6 +38,12 @@ public:
 	void LateUpdate(void) override;
 	void Render(void) override;
 
+	// LoadingScene からの注入用
+	/*void SetPlayer(Player* player) { m_player = player; }
+	void SetEnemy(Enemy* enemy) { m_enemy = enemy; }
+	void SetField(Field* field) { m_field = field; }*/
+
+	// ゲーム進行補助
 	int AliveEnemyCount();
 
 

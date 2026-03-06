@@ -3,6 +3,7 @@
 #include <fstream>
 #include <sstream>
 #include "DxLib.h"
+#include <cassert>
 
 //--------------------------------------------------------------------------------------
 // 定数
@@ -49,6 +50,22 @@ static const FieldObjectTypeDesc g_FieldObjectTypeTable[] =
     {"Resource/Field/MainStage/Stage/Stage_taru.mv1", "Resource/Field/MainStage/StageCol/Stage_taruCol.mv1"},
 };
 
+//--------------------------------------------------
+// Fieldモデルロード
+//--------------------------------------------------
+void Field::FieldLoadModel()
+{
+    // フィールドモデル読み込み（見た目）
+    m_FieldModelHandle = MV1LoadModel("Resource/Field/MainStage/Stage/MainStage_Terrain.mv1");
+
+    // フィールド当たり判定モデル読み込み
+    m_FieldColHandle = MV1LoadModel("Resource/Field/MainStage/StageCol/Re.Stage_TerrainCol.mv1");
+
+    // スカイボックスモデル読み込み
+    m_SkyBoxHandle = MV1LoadModel("Resource/Field/SkyBox/sky.mv1");
+}
+
+
 //------------------------------------------------------------
 // コンストラクタ
 //-------------------------------------------------------------
@@ -88,14 +105,8 @@ Field::~Field()
 //-----------------------------------------------------------
 void Field::Init()
 {
-    // フィールドモデル読み込み（見た目）
-    m_FieldModelHandle = MV1LoadModel("Resource/Field/MainStage/Stage/MainStage_Terrain.mv1");
-
-    // フィールド当たり判定モデル読み込み
-    m_FieldColHandle = MV1LoadModel("Resource/Field/MainStage/StageCol/Re.Stage_TerrainCol.mv1");
-
-    // スカイボックスモデル読み込み
-    m_SkyBoxHandle = MV1LoadModel("Resource/Field/SkyBox/sky.mv1");
+    
+    FieldLoadModel();
 
     // フィールドの初期位置
     VECTOR fieldPos = GetPos(); 
@@ -122,6 +133,14 @@ void Field::Init()
     // CSV読み込み
     LoadFieldPlacementCSV("Resource/Field/MainStage/Obj_Placement.csv");
 
+    FieldObjectCreate();
+}
+
+//--------------------------------------------------
+// FieldObject生成
+//--------------------------------------------------
+void Field::FieldObjectCreate()
+{
     // FieldObject を生成して配置
     for (const auto& point : m_placements)
     {
@@ -140,6 +159,8 @@ void Field::Init()
 //---------------------------------------------------------
 void Field::LoadFieldPlacementCSV(const char* path)
 {
+    //assert(this != nullptr);
+
     // 既に読み込まれている配置情報をすべて破棄
     m_placements.clear();
     
@@ -270,7 +291,7 @@ void Field::Draw()
     MV1DrawModel(m_FieldModelHandle);
 
     // 当たり判定モデルは非表示
-    MV1DrawModel(m_FieldColHandle);
+    //MV1DrawModel(m_FieldColHandle);
 
     // FieldObject 描画
     for (auto obj : m_fieldObjects)
@@ -282,10 +303,10 @@ void Field::Draw()
     MV1DrawModel(m_SkyBoxHandle);
 
     // デバッグ描画
-    DrawLine3D(m_dbgRayStart, m_dbgRayEnd, GetColor(255, 0, 0));
+    //DrawLine3D(m_dbgRayStart, m_dbgRayEnd, GetColor(255, 0, 0));
 
-    /* printfDx("=== FIELD COLL DEBUG ===\n");
-     printfDx("CollReady : %d\n", m_dbgCollReady);
+    // printfDx("=== FIELD COLL DEBUG ===\n");
+    /* printfDx("CollReady : %d\n", m_dbgCollReady);
      printfDx("ColPos    : %.2f %.2f %.2f\n", m_dbgColPos.x, m_dbgColPos.y, m_dbgColPos.z);
 
      printfDx("RayStartY : %.2f\n", m_dbgRayStart.y);

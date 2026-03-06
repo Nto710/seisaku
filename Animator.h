@@ -28,8 +28,10 @@ public:
     DxlibBox* GetBox(std::string tag);
     std::string GetCurrentntAnimationClip();
 
+    bool IsAnimationEnd() const;
+
     // Œ»İ‚ÌƒtƒŒ[ƒ€
-    float GetCurrentFrame(void) const { return frame; };
+    float GetCurrentFrame(void) const { return frame; }
 
     void Update();
 };

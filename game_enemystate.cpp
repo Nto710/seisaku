@@ -2,6 +2,8 @@
 #include "Master.h"
 #include "game_enemy.h"
 #include <cmath>
+#include "SoundManager.h"
+#include "EffectManager.h"
 
 //---------------------------------------------
 // 【共通関数】攻撃の共通関数
@@ -48,6 +50,10 @@ void ESIdle::OnEnter(GameObject* parent)
 	{
 		return;
 	}
+
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
+
 	// 待機アニメーションを再生
 	enemy->GetAnimator()->SetAnimation("EIdle");
 
@@ -61,6 +67,8 @@ void ESIdle::OnEnter(GameObject* parent)
 
 	// 首振り角度をリセット
 	enemy->SetResetLookAngle(0.0f);
+
+	
 }
 
 void ESIdle::OnExit(GameObject* parent)
@@ -125,6 +133,9 @@ void ESAlert::OnEnter(GameObject* parent)
 	{
 		enemy->FaceDirection(enemy->GetLastHitDir());
 	}
+
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
 
 	// 見失い専用の首振り初期化
 	enemy->SetIdleBaseRotY(parent->GetRot().y);
@@ -193,10 +204,21 @@ void ESPatrol::OnEnter(GameObject* parent)
 	enemy->GetAnimator()->SetAnimation("EWalk");
 
 	parent->SetSpeed(2.0f);   // 歩き（騎士）
+
+	enemy->SetMoving(true);
+	enemy->SetRun(false);
 }
 
 void ESPatrol::OnExit(GameObject* parent)
 {
+	Enemy* enemy = dynamic_cast<Enemy*>(parent);
+	if (!enemy)
+	{
+		return;
+	}
+
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
 }
 
 int ESPatrol::Update(GameObject* parent)
@@ -206,6 +228,9 @@ int ESPatrol::Update(GameObject* parent)
 	{
 		return ENEMY_STATE_PATROL;
 	}
+
+	enemy->SetMoving(true);
+	enemy->SetRun(false);
 
 	// 視界外攻撃されたら ALERT 遷移
 	if (enemy->IsAlertTriggeredByHit())
@@ -250,13 +275,23 @@ void ESChase::OnEnter(GameObject* parent)
 	// 追跡スピードを設定
 	parent->SetSpeed(4.0f);
 
+	enemy->SetMoving(true);
+	enemy->SetRun(true);
+
 	// 見失いタイマー初期化
 	m_lostPlayerTimer = 0;
 }
 
 void ESChase::OnExit(GameObject* parent)
 {
-	// 特に処理なし
+	Enemy* enemy = dynamic_cast<Enemy*>(parent);
+	if (!enemy)
+	{
+		return;
+	}
+
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
 }
 
 int ESChase::Update(GameObject* parent)
@@ -266,6 +301,10 @@ int ESChase::Update(GameObject* parent)
 	{
 		return ENEMY_STATE_IDLE;
 	}
+
+	// 追跡中は常に「移動中」
+	enemy->SetMoving(true);
+	enemy->SetRun(true);
 
 	// 視界外攻撃されたら ALERT 遷移 
 	if (enemy->IsAlertTriggeredByHit())
@@ -302,6 +341,7 @@ int ESChase::Update(GameObject* parent)
 		{
 			// 完全に見失った
 			parent->SetSpeed(0.0f);
+			enemy->SetMoving(false);
 			return ENEMY_STATE_ALERT; // 完全に見失ったら戻る
 		}
 	}
@@ -333,8 +373,14 @@ void ESNormalAttack1::OnEnter(GameObject* parent)
 		enemy->SetComboTime(20.0f);
 	}
 
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
+	enemy->ResetEffectFlag();
+
 	// 攻撃アニメーションを再生
 	enemy->GetAnimator()->SetAnimation("ENormalAttack1");
+
+	SoundManager::Instance().PlaySE("Resource/Sound/GameMain/EnemySE/ENormalAttack1.mp3");
 
 	m_CurrentAnimCount = 0;
 
@@ -352,6 +398,8 @@ void ESNormalAttack1::OnExit(GameObject* parent)
 
 	// 踏み込み移動リセット
 	enemy->ClearAttackMove();
+
+	enemy->ResetEffectFlag();
 }
 
 int ESNormalAttack1::Update(GameObject* parent)
@@ -366,7 +414,7 @@ int ESNormalAttack1::Update(GameObject* parent)
 	enemy->UpdateAttack();
 
 	// 弱攻撃1の攻撃情報を取得
-	const EnemyAttackInfo& attackInfo = g_EnormalattackInfos[0];
+	const EnemyAttackInfo& normalAttackInfo1 = g_EnormalattackInfos[0];
 
 	// 現在の攻撃フレーム取得
 	m_CurrentAnimCount++;
@@ -375,9 +423,9 @@ int ESNormalAttack1::Update(GameObject* parent)
 	int EndAnim = parent->GetAnimator()->GetAnimationClip("ENormalAttack1")->GetEndFrame();
 
 	///--- 踏み込み処理 ---///
-	const int StepStart  = attackInfo.stepStartFrame;
-	const int StepEnd    = attackInfo.stepEndFrame;
-	const float StepMove = attackInfo.stepMovePerFrame;
+	const int StepStart  = normalAttackInfo1.stepStartFrame;
+	const int StepEnd    = normalAttackInfo1.stepEndFrame;
+	const float StepMove = normalAttackInfo1.stepMovePerFrame;
 
 	if (m_CurrentAnimCount >= StepStart && m_CurrentAnimCount <= StepEnd)
 	{
@@ -389,6 +437,48 @@ int ESNormalAttack1::Update(GameObject* parent)
 		enemy->ClearAttackMove();
 	}
 
+	// 強攻撃1の当たり判定
+	const int HitStart = normalAttackInfo1.startFrame;
+	const int HitEnd = normalAttackInfo1.endFrame;
+
+	if (m_CurrentAnimCount >= HitStart && m_CurrentAnimCount <= HitEnd)
+	{
+		enemy->CheckAttackHit();
+	}
+
+	///--- エフェクト再生 ---// effectFrame を追加するなら attackInfo に入れることも可能
+
+// 攻撃が剣を振り抜くフレーム
+	const int effectFrame = normalAttackInfo1.effectFrame;
+
+	if (!enemy->IsEffectPlayed() && m_CurrentAnimCount == effectFrame)
+	{
+		VECTOR swordTipPos = enemy->GetWeapon()->GetTipWorldPos();// 剣先の位置
+
+		// エフェクトパラメータ設定
+		EffectParam param;
+		param.pos = swordTipPos;
+
+		// プレイヤーの向きに合わせる
+		param.rot = enemy->GetRot();
+
+		param.rot.z = DX_PI_F / 2;
+
+		// Effekseer の向き補正（※エフェクトが上を向く問題の対策）
+		param.rotOffset = VGet(0.0f, 0.0f, 100.0f);
+
+		// 太さ・長さ調整（斬撃用）
+		param.scale = VGet(70.0f, 70.0f, 70.0f);
+
+		int res = EffectManager::Instance().PlayEffect("Resource/Effect/SwordEffect/Basic/PRightAttack.efkefc", param);
+
+		if (res == -1)
+		{
+			MessageBox(NULL, "エフェクトの読み込みに失敗しました", "Error", MB_OK | MB_ICONERROR);
+		}
+
+		enemy->SetEffectPlayed();
+	}
 
 	// 攻撃中はこの状態を維持
 	if (enemy->IsAttacking())
@@ -429,6 +519,9 @@ void ESNormalAttack2::OnEnter(GameObject* parent)
 		return;
 	}
 
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
+
 	// Attack2 の情報をセット
 	enemy->SetLastAttackInfo(&g_EnormalattackInfos[1]);
 
@@ -443,6 +536,8 @@ void ESNormalAttack2::OnEnter(GameObject* parent)
 
 	// 攻撃アニメーションを再生
 	enemy->GetAnimator()->SetAnimation("ENormalAttack2");
+
+	SoundManager::Instance().PlaySE("Resource/Sound/GameMain/EnemySE/ENormalAttack2.mp3");
 
 	m_CurrentAnimCount = 0;
 }
@@ -474,7 +569,7 @@ int ESNormalAttack2::Update(GameObject* parent)
 
 
 	// 攻撃2の攻撃情報を取得
-	const EnemyAttackInfo& attackInfo = g_EnormalattackInfos[1];
+	const EnemyAttackInfo& normalAttackInfo2 = g_EnormalattackInfos[1];
 
 	// 現在の攻撃フレーム
 	m_CurrentAnimCount++;
@@ -483,9 +578,9 @@ int ESNormalAttack2::Update(GameObject* parent)
 	int EndAnim = parent->GetAnimator()->GetAnimationClip("ENormalAttack2")->GetEndFrame();
 
 	///--- 踏み込み処理 ---///
-	const int StepStart  = attackInfo.stepStartFrame;
-	const int StepEnd    = attackInfo.stepEndFrame;
-	const float StepMove = attackInfo.stepMovePerFrame;
+	const int StepStart  = normalAttackInfo2.stepStartFrame;
+	const int StepEnd    = normalAttackInfo2.stepEndFrame;
+	const float StepMove = normalAttackInfo2.stepMovePerFrame;
 
 	if (m_CurrentAnimCount >= StepStart && m_CurrentAnimCount <= StepEnd)
 	{
@@ -496,6 +591,48 @@ int ESNormalAttack2::Update(GameObject* parent)
 		enemy->ClearAttackMove();
 	}
 	
+	//  攻撃2の当たり判定
+	const int HitStart = normalAttackInfo2.startFrame;
+	const int HitEnd   = normalAttackInfo2.endFrame;
+
+	if (m_CurrentAnimCount >= HitStart && m_CurrentAnimCount <= HitEnd)
+	{
+		enemy->CheckAttackHit();
+	}
+
+	///--- エフェクト再生 ---// effectFrame を追加するなら attackInfo に入れることも可能
+
+// 攻撃が剣を振り抜くフレーム
+	const int effectFrame = normalAttackInfo2.effectFrame;
+
+	if (!enemy->IsEffectPlayed() && m_CurrentAnimCount == effectFrame)
+	{
+		VECTOR swordTipPos = enemy->GetWeapon()->GetTipWorldPos();// 剣先の位置
+
+		// エフェクトパラメータ設定
+		EffectParam param;
+		param.pos = swordTipPos;
+
+		// プレイヤーの向きに合わせる
+		param.rot = enemy->GetRot();
+
+		param.rot.z = DX_PI_F / 2;
+
+		// Effekseer の向き補正（※エフェクトが上を向く問題の対策）
+		param.rotOffset = VGet(0.0f, 0.0f, 100.0f);
+
+		// 太さ・長さ調整（斬撃用）
+		param.scale = VGet(70.0f, 70.0f, 70.0f);
+
+		int res = EffectManager::Instance().PlayEffect("Resource/Effect/SwordEffect/Basic/PRightAttack.efkefc", param);
+
+		if (res == -1)
+		{
+			MessageBox(NULL, "エフェクトの読み込みに失敗しました", "Error", MB_OK | MB_ICONERROR);
+		}
+
+		enemy->SetEffectPlayed();
+	}
 	
 	// 攻撃が終わったらクールダウンへ 
 	if (enemy->IsAttacking())
@@ -534,6 +671,9 @@ void ESNormalAttack3::OnEnter(GameObject* parent)
 		return;
 	}
 
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
+
 	// Attack3 の情報をセット
 	enemy->SetLastAttackInfo(&g_EnormalattackInfos[2]);
 
@@ -542,6 +682,8 @@ void ESNormalAttack3::OnEnter(GameObject* parent)
 
 	// 攻撃アニメーションを再生
 	enemy->GetAnimator()->SetAnimation("ENormalAttack3");
+
+	SoundManager::Instance().PlaySE("Resource/Sound/GameMain/EnemySE/ENormalAttack3.mp3");
 
 	m_CurrentAnimCount = 0;
 }
@@ -576,7 +718,7 @@ int ESNormalAttack3::Update(GameObject* parent)
 	enemy->UpdateAttack();
 
 	// 攻撃3の攻撃情報を取得
-	const EnemyAttackInfo& attackInfo = g_EnormalattackInfos[2];
+	const EnemyAttackInfo& normalAttackInfo3 = g_EnormalattackInfos[2];
 
 	// 現在の攻撃フレーム
 	m_CurrentAnimCount++;
@@ -585,9 +727,9 @@ int ESNormalAttack3::Update(GameObject* parent)
 	int EndAnim = parent->GetAnimator()->GetAnimationClip("ENormalAttack3")->GetEndFrame();
 
 	///--- 踏み込み処理 ---///
-	const int StepStart = attackInfo.stepStartFrame;
-	const int StepEnd = attackInfo.stepEndFrame;
-	const float StepMove = attackInfo.stepMovePerFrame;
+	const int StepStart = normalAttackInfo3.stepStartFrame;
+	const int StepEnd = normalAttackInfo3.stepEndFrame;
+	const float StepMove = normalAttackInfo3.stepMovePerFrame;
 
 	if (m_CurrentAnimCount >= StepStart && m_CurrentAnimCount <= StepEnd)
 	{
@@ -597,6 +739,16 @@ int ESNormalAttack3::Update(GameObject* parent)
 	else
 	{
 		enemy->ClearAttackMove();
+	}
+
+
+	//  攻撃2の当たり判定
+	const int HitStart = normalAttackInfo3.startFrame;
+	const int HitEnd = normalAttackInfo3.endFrame;
+
+	if (m_CurrentAnimCount >= HitStart && m_CurrentAnimCount <= HitEnd)
+	{
+		enemy->CheckAttackHit();
 	}
 
 	// 攻撃中は維持
@@ -626,6 +778,9 @@ void ESAttackReady1::OnEnter(GameObject* parent)
 	{
 		return;
 	}
+
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
 
 	parent->SetSpeed(0.0f);
 
@@ -680,6 +835,9 @@ void ESAttackReady2::OnEnter(GameObject* parent)
 	{
 		return;
 	}
+
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
 
 	parent->SetSpeed(0.0f);
 
@@ -736,6 +894,9 @@ void ESAttackReady3::OnEnter(GameObject* parent)
 		return;
 	}
 
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
+
 	parent->SetSpeed(0.0f);
 
 	enemy->SetReadyTime(20.0f); // 15フレーム溜め
@@ -789,6 +950,9 @@ void ESCoolDown::OnEnter(GameObject* parent)
 	{
 		return;
 	}
+
+	enemy->SetMoving(false);
+	enemy->SetRun(false);
 
 	float coolTime = 20.0; // デフォルト
 

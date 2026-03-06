@@ -6,12 +6,19 @@ class GameUI :public GameObject
 private:
     // ゲージ描画系
     void DrawGauge(int x, int y, int w, int h, float rate, unsigned int col);
-    void DrawSkillIcon(int x, int y, int handle, float timer, float timerMax);
+    void DrawSkillIconScaled(int x, int y, int handle, float timer, float timerMax, float scale);
 
   
     // UI表示位置
     int baseX;
     int baseY;
+
+    float baseW;
+    float baseH;
+
+    // UIスケール 
+    float m_scaleX;
+    float m_scaleY;
 
     // ステータス情報（表示用）
     int m_currenthp;
@@ -24,6 +31,7 @@ private:
     int m_iconHandle = -1;          // プレイヤーアイコン
     int m_skillIcon[4] = { -1 };    // 各スキルアイコン
     int m_skillDiamondHandle = -1;  // 菱形フレーム
+
 
 public:
     GameUI();

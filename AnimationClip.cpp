@@ -35,7 +35,7 @@ void AnimationClip::SetLoop(bool l)
 }
 
 
-float AnimationClip::GetEndFrame()
+float AnimationClip::GetEndFrame() const
 {
     return endFrame;
 }
